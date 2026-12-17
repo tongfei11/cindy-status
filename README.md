@@ -6,10 +6,10 @@
 
 ## 安装
 
-当前提供适用于 **Apple Silicon Mac** 的 ZIP 安装包。
+当前提供适用于 **Apple Silicon Mac** 的 DMG 安装包。
 
-1. 从 [GitHub Releases](https://github.com/tongfei11/cindy-status/releases/latest) 下载文件名以 `macOS-arm64.zip` 结尾的附件。
-2. 解压并将 `Cindy Status.app` 移入「应用程序」文件夹。
+1. 从 [GitHub Releases](https://github.com/tongfei11/cindy-status/releases/latest) 下载文件名以 `macOS-arm64.dmg` 结尾的附件。
+2. 打开 DMG，将 `Cindy Status.app` 拖到 `Applications` 文件夹，然后推出磁盘映像。
 3. 启动应用，选择下方任一方式接入账号。
 
 发布包使用本地临时签名，未经 Apple 公证。若 macOS 提示无法验证开发者，请先核对下载来源和发布页提供的 SHA-256 校验值。
