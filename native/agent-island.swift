@@ -5316,12 +5316,6 @@ final class AgentIslandController {
   private var localMoveMonitor: Any?
   private var globalMouseUpMonitor: Any?
   private var localMouseUpMonitor: Any?
-  private var screenParameterObserver: NSObjectProtocol?
-  private var workspaceWakeObserver: NSObjectProtocol?
-  private var activeSpaceObserver: NSObjectProtocol?
-  private var activeApplicationObserver: NSObjectProtocol?
-  private var screenMetricsTimer: Timer?
-  private var pendingScreenMetricsForceRefresh = false
   private var dragInteraction: PanelDragInteraction?
   private var didApplyDragLayout = false
   private var pendingMoveInteraction: PanelDragInteraction?
@@ -5546,37 +5540,6 @@ final class AgentIslandController {
       return event
     }
 
-    screenParameterObserver = NotificationCenter.default.addObserver(
-      forName: NSApplication.didChangeScreenParametersNotification,
-      object: nil,
-      queue: .main
-    ) { [weak self] _ in
-      self?.scheduleScreenMetricsPublish()
-    }
-    workspaceWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.didWakeNotification,
-      object: nil,
-      queue: .main
-    ) { [weak self] _ in
-      // Sleep can restore the same display set without emitting the screen-parameter
-      // notification. Refreshing here makes the main process recompute every island
-      // frame against the post-wake display coordinates instead of stale ones.
-      self?.scheduleScreenMetricsPublish(forceRefresh: true)
-    }
-    activeSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.activeSpaceDidChangeNotification,
-      object: nil,
-      queue: .main
-    ) { [weak self] _ in
-      self?.scheduleScreenMetricsPublish()
-    }
-    activeApplicationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.didActivateApplicationNotification,
-      object: nil,
-      queue: .main
-    ) { [weak self] _ in
-      self?.scheduleScreenMetricsPublish()
-    }
   }
 
   private func removeEventMonitors() {
@@ -5598,24 +5561,6 @@ final class AgentIslandController {
     localMoveMonitor = nil
     globalMouseUpMonitor = nil
     localMouseUpMonitor = nil
-    if let screenParameterObserver {
-      NotificationCenter.default.removeObserver(screenParameterObserver)
-    }
-    if let workspaceWakeObserver {
-      NSWorkspace.shared.notificationCenter.removeObserver(workspaceWakeObserver)
-    }
-    if let activeSpaceObserver {
-      NSWorkspace.shared.notificationCenter.removeObserver(activeSpaceObserver)
-    }
-    if let activeApplicationObserver {
-      NSWorkspace.shared.notificationCenter.removeObserver(activeApplicationObserver)
-    }
-    screenParameterObserver = nil
-    workspaceWakeObserver = nil
-    activeSpaceObserver = nil
-    activeApplicationObserver = nil
-    screenMetricsTimer?.invalidate()
-    screenMetricsTimer = nil
   }
 
   private func refreshGlobalMoveMonitor() {
@@ -5653,33 +5598,6 @@ final class AgentIslandController {
       return false
     }
     return true
-  }
-
-  func publishScreenMetrics(forceRefresh: Bool = false) {
-    var payload: [String: Any] = [
-      "type": "screen-metrics",
-      "screens": AgentIslandScreenMetricsProvider.allMetrics().map { $0.dictionary },
-    ]
-    if let preferredDisplayId = AgentIslandScreenMetricsProvider.preferredDisplayId() {
-      payload["preferredDisplayId"] = preferredDisplayId
-    }
-    if forceRefresh {
-      payload["forceRefresh"] = true
-    }
-    eventSink(payload)
-  }
-
-  private func scheduleScreenMetricsPublish(forceRefresh: Bool = false) {
-    pendingScreenMetricsForceRefresh = pendingScreenMetricsForceRefresh || forceRefresh
-    screenMetricsTimer?.invalidate()
-    screenMetricsTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in
-      guard let self else { return }
-      self.screenMetricsTimer = nil
-      let forceRefresh = self.pendingScreenMetricsForceRefresh
-      self.pendingScreenMetricsForceRefresh = false
-      self.publishScreenMetrics(forceRefresh: forceRefresh)
-    }
-    RunLoop.main.add(screenMetricsTimer!, forMode: .common)
   }
 
   private func startInteractionPoller() {
@@ -6919,10 +6837,6 @@ final class AgentIslandDisplayControllerManager {
     controllers.removeAll()
   }
 
-  func publishScreenMetrics() {
-    emitAgentIslandScreenMetrics()
-  }
-
   private func controller(for displayId: Int) -> AgentIslandController {
     if let controller = controllers[displayId] {
       return controller
@@ -6958,17 +6872,6 @@ func emitJson(_ payload: [String: Any]) {
     FileHandle.standardError.write(Data(fallback.utf8))
   }
   fflush(stdout)
-}
-
-func emitAgentIslandScreenMetrics() {
-  var payload: [String: Any] = [
-    "type": "screen-metrics",
-    "screens": AgentIslandScreenMetricsProvider.allMetrics().map { $0.dictionary },
-  ]
-  if let preferredDisplayId = AgentIslandScreenMetricsProvider.preferredDisplayId() {
-    payload["preferredDisplayId"] = preferredDisplayId
-  }
-  emitJson(payload)
 }
 
 enum AgentIslandDebugHarness {
@@ -7495,6 +7398,96 @@ final class AgentIslandAppDelegate: NSObject, NSApplicationDelegate {
   private let controllerManager = AgentIslandDisplayControllerManager()
   private let decoder = JSONDecoder()
 
+  // Display changes must be observed even when no island panels exist.
+  private var screenParameterObserver: NSObjectProtocol?
+  private var workspaceWakeObserver: NSObjectProtocol?
+  private var activeSpaceObserver: NSObjectProtocol?
+  private var activeApplicationObserver: NSObjectProtocol?
+  private var screenMetricsTimer: Timer?
+  private var pendingScreenMetricsForceRefresh = false
+
+  private func observeDisplays() {
+    screenParameterObserver = NotificationCenter.default.addObserver(
+      forName: NSApplication.didChangeScreenParametersNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      self?.scheduleScreenMetricsPublish()
+    }
+    workspaceWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didWakeNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      // Sleep can restore the same display set without emitting the screen-parameter
+      // notification. Refreshing here makes the main process recompute every island
+      // frame against the post-wake display coordinates instead of stale ones.
+      self?.scheduleScreenMetricsPublish(forceRefresh: true)
+    }
+    activeSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.activeSpaceDidChangeNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      self?.scheduleScreenMetricsPublish()
+    }
+    activeApplicationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didActivateApplicationNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      self?.scheduleScreenMetricsPublish()
+    }
+  }
+
+  deinit {
+    if let screenParameterObserver {
+      NotificationCenter.default.removeObserver(screenParameterObserver)
+    }
+    if let workspaceWakeObserver {
+      NSWorkspace.shared.notificationCenter.removeObserver(workspaceWakeObserver)
+    }
+    if let activeSpaceObserver {
+      NSWorkspace.shared.notificationCenter.removeObserver(activeSpaceObserver)
+    }
+    if let activeApplicationObserver {
+      NSWorkspace.shared.notificationCenter.removeObserver(activeApplicationObserver)
+    }
+    screenParameterObserver = nil
+    workspaceWakeObserver = nil
+    activeSpaceObserver = nil
+    activeApplicationObserver = nil
+    screenMetricsTimer?.invalidate()
+    screenMetricsTimer = nil
+  }
+
+  func publishScreenMetrics(forceRefresh: Bool = false) {
+    var payload: [String: Any] = [
+      "type": "screen-metrics",
+      "screens": AgentIslandScreenMetricsProvider.allMetrics().map { $0.dictionary },
+    ]
+    if let preferredDisplayId = AgentIslandScreenMetricsProvider.preferredDisplayId() {
+      payload["preferredDisplayId"] = preferredDisplayId
+    }
+    if forceRefresh {
+      payload["forceRefresh"] = true
+    }
+    emitJson(payload)
+  }
+
+  private func scheduleScreenMetricsPublish(forceRefresh: Bool = false) {
+    pendingScreenMetricsForceRefresh = pendingScreenMetricsForceRefresh || forceRefresh
+    screenMetricsTimer?.invalidate()
+    screenMetricsTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in
+      guard let self else { return }
+      self.screenMetricsTimer = nil
+      let forceRefresh = self.pendingScreenMetricsForceRefresh
+      self.pendingScreenMetricsForceRefresh = false
+      self.publishScreenMetrics(forceRefresh: forceRefresh)
+    }
+    RunLoop.main.add(screenMetricsTimer!, forMode: .common)
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     if let directory = AgentIslandMascotExport.outputDirectory {
       exit(AgentIslandMascotExport.run(to: directory) ? 0 : 1)
@@ -7503,7 +7496,8 @@ final class AgentIslandAppDelegate: NSObject, NSApplicationDelegate {
       AgentIslandMascotPreview.present()
       return
     }
-    controllerManager.publishScreenMetrics()
+    observeDisplays()
+    publishScreenMetrics()
     emitJson(["type": "ready"])
     if let update = AgentIslandDebugHarness.makeUpdate() {
       controllerManager.apply(state: update.state, frames: [update.frame])

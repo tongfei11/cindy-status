@@ -54,3 +54,19 @@ test("island hides on notched display by default when external monitor disconnec
   host.displayId = 2;
   assert.equal(host.selectDisplay([notch])?.displayId, 1);
 });
+
+test("screen updates restore the selected external panel after hiding on a notch", () => {
+  const host = new IslandHost("/tmp/unused-island", () => {}, () => {}, () => {}, () => {});
+  host.displayId = 2;
+  const frames: number[][] = [];
+  Object.assign(host, { child: { stdin: { write(line: string) {
+    frames.push(JSON.parse(line).frames.map((f: { displayId: number }) => f.displayId));
+  } } } });
+  const laptop = { displayId: 1, hasNotch: true };
+  const monitor = { displayId: 2, hasNotch: false, frame: { x: 1470, y: 0, width: 2560, height: 1440 } };
+  for (const screens of [[laptop, monitor], [laptop], [laptop, monitor]]) {
+    host["event"]({ type: "screen-metrics", screens });
+    assert.deepEqual(host.screens().map(s => s.id), screens.map(s => s.displayId));
+  }
+  assert.deepEqual(frames, [[2], [], [2]]);
+});

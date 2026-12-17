@@ -80,10 +80,9 @@ function syncSettingsForm(s: any) {
   input("island-hide-on-notch").checked = s.settings.hideOnNotch !== false;
   input("island-width").value = String(s.settings.width);
   select("interval").value = String(s.settings.refreshSeconds);
-  const savedDisplayId =
-    s.settings.displayId !== null && s.settings.displayId !== undefined
-      ? String(s.settings.displayId)
-      : "";
+  syncDisplayOptions(s, String(s.settings.displayId ?? ""));
+}
+function syncDisplayOptions(s: any, savedDisplayId: string) {
   const hasSavedDisplay =
     savedDisplayId !== "" &&
     s.screens.some((d: any) => String(d.id) === savedDisplayId);
@@ -306,6 +305,7 @@ function renderBridge(s: any) {
     `当前已接入 ${b.exposedAccounts} 个已启用账号的额度；ASR ${b.asr ? `已配置（${b.asr.model}）` : "未配置"}；桥接状态：${b.running ? `监听 ${b.listen}:${b.activePort}` : "未启动"}。`;
 }
 function render(s: any) {
+  const screensChanged = JSON.stringify(state?.screens) !== JSON.stringify(s.screens);
   state = s;
   const isMagpie = !!s.magpie?.enabled;
   $("account-count").textContent = isMagpie
@@ -365,6 +365,8 @@ function render(s: any) {
   // Avoid overwriting form controls while the user edits settings.
   if (tab !== "settings") {
     syncSettingsForm(s);
+  } else if (screensChanged) {
+    syncDisplayOptions(s, select("display").value);
   }
   renderBridge(s);
 }

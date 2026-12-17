@@ -4,7 +4,7 @@
   "private": true,
   "description": "Independent macOS & Windows-ready AI subscription quota monitor extracted from Cindy",
   "main": "dist/main.cjs",
-  "buildVersion": "0017",
+  "buildVersion": "0018",
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run build && node scripts/launch.mjs",
