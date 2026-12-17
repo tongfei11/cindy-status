@@ -1,0 +1,24 @@
+{
+  "name": "cindy-status",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Independent macOS & Windows-ready AI subscription quota monitor extracted from Cindy",
+  "main": "dist/main.cjs",
+  "buildVersion": "0017",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && node scripts/launch.mjs",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "smoke": "node scripts/launch.mjs --smoke-test",
+    "typecheck": "tsc --noEmit",
+    "build:app": "npm run build && node scripts/build-app.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "45.8.1",
+    "esbuild": "0.28.2",
+    "prettier": "^3.10.1",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

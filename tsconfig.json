@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2022","module":"NodeNext","moduleResolution":"NodeNext","lib":["ES2022","DOM"],"strict":true,"skipLibCheck":true,"noEmit":true,"allowJs":true,"checkJs":false,"esModuleInterop":true},"include":["src/**/*.ts","src/**/*.cjs"]}
