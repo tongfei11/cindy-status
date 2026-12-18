@@ -8,3 +8,4 @@ dist/
 /docs/*
 !/docs/ANTIGRAVITY.md
 !/docs/UPSTREAM.md
+!/docs/DEVICE.md
