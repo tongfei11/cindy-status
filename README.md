@@ -6,7 +6,7 @@
 
 ## 安装
 
-当前提供适用于 **Apple Silicon Mac** 的 DMG 安装包。
+0.2.0 提供适用于 **Apple Silicon Mac** 的 DMG 安装包，最低系统要求为 macOS 14。
 
 1. 从 [GitHub Releases](https://github.com/tongfei11/cindy-status/releases/latest) 下载文件名以 `macOS-arm64.dmg` 结尾的附件。
 2. 打开 DMG，将 `Cindy Status.app` 拖到 `Applications` 文件夹，然后推出磁盘映像。
