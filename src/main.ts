@@ -139,7 +139,7 @@ function state() {
     screens: island?.screens() || [],
     nativeError,
     version: "0.2.0",
-    build: "0019",
+    build: "0020",
   };
 }
 function changed() {

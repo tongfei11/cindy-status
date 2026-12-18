@@ -10,7 +10,7 @@ const response = await fetch(DEFAULT_MAGPIE_URL + "/v1/magpie/quotas", {
 assert(response.ok);
 const snapshot = await response.json();
 const original = await listMagpieAccounts(async () => Response.json(snapshot));
-const native = JSON.parse(execFileSync("dist/swift/test-magpie", ["--compare"], {
+const native = JSON.parse(execFileSync("dist/swift/test-Magpie", ["--compare"], {
   input: JSON.stringify(snapshot.data),
 }));
 assert.equal(native.length, original.length);

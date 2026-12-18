@@ -18,7 +18,7 @@
 
 ### 直接连接服务商
 
-在「额度概览」中点击「添加账号」，选择已登录的本机账号。需要密钥的服务可在高级配置中手动添加。此模式无需安装 Magpie。
+新安装默认使用直连模式。在「额度概览」中点击「添加账号」或「管理账号」，选择已登录的本机账号，或点击「手动添加」配置凭据。此模式无需安装 Magpie。
 
 | 服务 | 接入方式 |
 | --- | --- |
@@ -45,9 +45,15 @@
 
 ## 数据与权限
 
-应用配置保存在 `~/Library/Application Support/Cindy Status/`。手动保存的密钥和访问令牌通过系统加密存储。直接连接模式向相应服务查询额度，Magpie 模式从本机网关读取数据。
+Swift 版将偏好设置保存在 macOS 用户偏好中，桥接数据位于 `~/Library/Application Support/Cindy Status Swift/bridge/`。手动输入的密钥和访问令牌存入 macOS 钥匙串。直接连接模式向相应服务查询额度，Magpie 模式从本机网关读取数据。
 
 设备桥接默认关闭。启用后，已配对设备可通过 HTTPS 读取额度、访问 Codex 会话并发起任务。语音识别使用阿里云百炼，可向指定设备同步 ASR 配置。请仅配对可信设备，在设备丢失或停用时解除配对。
+
+## 从 Electron 版升级
+
+首次启动 Swift 版时，应用会读取旧版的账号、额度来源、显示偏好和设备配对信息。旧版配置保留在 `~/Library/Application Support/Cindy Status/`。请先退出旧版，避免两个版本同时显示灵动岛或占用同一个桥接端口。
+
+本机已登录的账号可继续使用。旧版手动输入的密钥不会自动导入，请在「管理账号」中重新填写。如使用百炼语音识别，请在「语音 ASR」中重新保存 API Key，并向需要使用的设备逐一同步。
 
 ## 从源码构建
 
@@ -60,7 +66,9 @@ npm ci
 npm start
 ```
 
-使用 `npm run typecheck` 和 `npm test` 检查代码。运行 `npm run build:app` 生成 `dist/Cindy Status.app`。构建架构取决于本机环境。
+运行 `npm run build:swift` 可单独构建 `dist/Cindy Status Swift.app`。Node.js 用于构建脚本和图标生成，运行应用无需安装 Node.js 或 Electron。使用 `npm run test:swift` 检查原生模块。构建架构取决于本机环境。
+
+旧版 Electron 实现可通过 `npm run start:electron` 运行，使用 `npm run typecheck` 和 `npm test` 检查。
 
 ## 上游项目与协作项目
 

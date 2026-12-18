@@ -4,16 +4,19 @@
   "private": true,
   "description": "Independent macOS & Windows-ready AI subscription quota monitor extracted from Cindy",
   "main": "dist/main.cjs",
-  "buildVersion": "0019",
+  "buildVersion": "0020",
   "scripts": {
-    "test:swift": "mkdir -p dist/swift && swiftc native/status/Magpie.swift tests/MagpieNative.swift -o dist/swift/test-magpie && dist/swift/test-magpie",
+    "test:swift": "bash scripts/test-swift.sh",
     "build:swift": "node --import tsx scripts/build-swift.mjs",
     "build": "node scripts/build.mjs",
-    "start": "npm run build && node scripts/launch.mjs",
+    "start": "npm run build:swift && open 'dist/Cindy Status Swift.app'",
+    "start:electron": "npm run build && node scripts/launch.mjs",
     "test": "node --import tsx --test tests/*.test.ts",
-    "smoke": "node scripts/launch.mjs --smoke-test",
+    "smoke": "'dist/Cindy Status Swift.app/Contents/MacOS/CindyStatus' --smoke-test",
+    "smoke:electron": "node scripts/launch.mjs --smoke-test",
     "typecheck": "tsc --noEmit",
-    "build:app": "npm run build && node scripts/build-app.mjs"
+    "build:app": "npm run build:swift",
+    "build:electron": "npm run build && node scripts/build-app.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -25,6 +25,42 @@ struct MagpieNativeTests {
         precondition(rows[0].stale && rows[0].readAt?.timeIntervalSince1970 == 1700000000)
         precondition(rows[2].windows.first?.label == "额度")
         precondition(Meter(["unit": "credits", "limit": 1200, "remaining": 100])?.credits == 1200)
+        let fresh = Preferences.migrate(nil, legacy: [:], directHidden: [])
+        precondition(!fresh.magpie && fresh.enabled && fresh.hideOnNotch)
+        let legacy: JSONObject = [
+            "magpie": ["enabled": true, "hidden": ["codex:alpha"]] as JSONObject,
+            "refreshSeconds": 180, "island": ["displayId": 2]
+        ]
+        let imported = Preferences.migrate(nil, legacy: legacy, directHidden: ["direct:one"])
+        precondition(imported.magpie && imported.interval == 180 && imported.displayID == 2)
+        precondition(imported.hidden == ["direct:one", "codex:alpha"])
+        let old = Data(#"{"enabled":true,"hideOnNotch":true,"center":0.4,"hidden":["codex:Zulu"],"interval":120}"#.utf8)
+        let fromPreview = try JSONDecoder().decode(Preferences.self, from: old)
+        var preview = Preferences.migrate(fromPreview, legacy: legacy, directHidden: ["direct:one"])
+        precondition(preview.magpie && preview.center == 0.4 && preview.hidden == ["direct:one", "codex:Zulu"])
+        preview.magpie = false
+        let restored = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(preview))
+        precondition(!Preferences.migrate(restored, legacy: legacy, directHidden: []).magpie)
+        struct Screen: IslandScreen { let displayId: Int, isMain: Bool, hasNotch: Bool }
+        let laptop = Screen(displayId: 1, isMain: true, hasNotch: true)
+        let external = Screen(displayId: 2, isMain: false, hasNotch: false)
+        precondition(imported.target([laptop]) == nil)
+        precondition(imported.target([laptop, external])?.displayId == 2)
+        var paused = rows[0]
+        paused.status = "paused"
+        precondition(imported.visibleRows([paused] + rows + rows).count == 5)
+        precondition(imported.visibleRows(rows).first?.name == "Zulu")
+        let usage = Usage.payload([paused] + rows, legacy: false, query: [:])
+        precondition(JSONSerialization.isValidJSONObject(usage))
+        let all = usage["accounts"] as! [JSONObject]
+        precondition(all.count == 5 && all[0].string("status") == "error" && all[0].number("updated_at") == 1700000000)
+        let single = Usage.payload(rows, legacy: true, query: ["account": rows[0].id])
+        let singleWindows = single["windows"] as! [JSONObject]
+        precondition(singleWindows.map { $0.string("label") } == ["5小时", "7天"])
+        let defaultWindows = Usage.payload(rows, legacy: true, query: [:])["windows"] as! [JSONObject]
+        precondition(defaultWindows.count == 3 && defaultWindows.first?.string("label") == "alpha · 5小时")
+        let allWindows = Usage.payload(rows, legacy: true, query: ["scope": "all"])["windows"] as! [JSONObject]
+        precondition(allWindows.count == 5)
         print("Native quota checks passed")
     }
 }

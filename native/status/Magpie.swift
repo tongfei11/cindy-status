@@ -57,6 +57,12 @@ struct QuotaAccount: Identifiable {
     let readAt: Date?
     let stale: Bool
     var badge: Int?
+    var note = ""
+    var error: String? = nil
+    var status = "ready"
+
+    var hasReading: Bool { !windows.isEmpty || !balance.isEmpty }
+    var active: Bool { status != "paused" }
 
     var compact: String {
         if let left = windows.compactMap(\.credits).first {
@@ -78,8 +84,11 @@ struct QuotaAccount: Identifiable {
         var order: [String] = []
         let failures = Set(data.filter { !$0.string("error").isEmpty && $0.string("user").isEmpty &&
             $0.string("alias").isEmpty }.map { $0.string("provider") })
+        var indices: [String: Int] = [:]
         for item in data {
             let provider = item.string("provider")
+            let index = indices[provider, default: 0]
+            indices[provider] = index + 1
             let raw = item["windows"] as? [JSONObject] ?? []
             let primary = raw.filter { $0["aside"] as? Bool != true }.compactMap(Meter.init)
             let windows = primary.isEmpty ? raw.compactMap(Meter.init) : primary
@@ -89,11 +98,11 @@ struct QuotaAccount: Identifiable {
             let alias = item.string("alias")
             let key = provider + ":" + user
             if groups[provider] == nil { order.append(provider) }
-            let index = groups[provider]?.count ?? 0
-            groups[provider, default: []].append(Self(id: "\(key):\(index)", key: key, provider: provider,
+            groups[provider, default: []].append(Self(id: "magpie:\(provider):\(index):\(user)", key: key, provider: provider,
                 name: alias.isEmpty ? user : alias, user: user, plan: item.string("plan"), windows: windows,
                 balance: balance, readAt: item.date("readAt") ?? item.date("asOf"),
-                stale: failures.contains(provider) || !item.string("error").isEmpty))
+                stale: failures.contains(provider) || !item.string("error").isEmpty,
+                error: item.string("error").isEmpty ? nil : item.string("error")))
         }
         return order.flatMap { provider -> [Self] in
             var rows = (groups[provider] ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -105,6 +114,7 @@ struct QuotaAccount: Identifiable {
 
 actor Magpie {
     private var attempts: [String: Date] = [:]
+    private let session = URLSession(configuration: .ephemeral)
     private let base = URL(string: "http://127.0.0.1:3425/v1/magpie/quotas")!
 
     private func request(_ provider: String? = nil) async throws -> [JSONObject] {
@@ -115,7 +125,7 @@ actor Magpie {
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: provider == nil ? 5 : 30)
         request.httpMethod = provider == nil ? "GET" : "POST"
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let root = try JSONSerialization.jsonObject(with: data) as? JSONObject,
               let entries = root["data"] as? [JSONObject] else { throw URLError(.badServerResponse) }
@@ -126,6 +136,7 @@ actor Magpie {
         let data = try await request()
         var refreshed = false
         for entry in data where refreshDeferred {
+            try Task.checkCancellation()
             let provider = entry.string("provider")
             let retry = !entry.string("error").isEmpty && entry.string("user").isEmpty && entry.string("alias").isEmpty
             guard !provider.isEmpty, retry || entry["readWhenAsked"] as? Bool == true || entry["readDeferred"] as? Bool == true,
