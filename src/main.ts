@@ -138,8 +138,8 @@ function state() {
     platform: process.platform,
     screens: island?.screens() || [],
     nativeError,
-    version: "0.1.0",
-    build: "0018",
+    version: "0.2.0",
+    build: "0019",
   };
 }
 function changed() {

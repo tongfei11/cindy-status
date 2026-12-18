@@ -1845,7 +1845,7 @@ private enum AgentIslandAssets {
   }
 }
 
-private enum AgentIslandScreenMetricsProvider {
+enum AgentIslandScreenMetricsProvider {
   static func allMetrics() -> [AgentIslandScreenMetrics] {
     NSScreen.screens.map { metrics(for: $0) }
   }
@@ -6813,6 +6813,7 @@ final class AgentIslandController {
 }
 
 final class AgentIslandDisplayControllerManager {
+  var onEvent: ([String: Any]) -> Void = emitJson
   private var controllers: [Int: AgentIslandController] = [:]
 
   func apply(
@@ -6842,10 +6843,10 @@ final class AgentIslandDisplayControllerManager {
       return controller
     }
     let controller = AgentIslandController(
-      eventSink: { payload in
+      eventSink: { [weak self] payload in
         var next = payload
         next["displayId"] = displayId
-        emitJson(next)
+        self?.onEvent(next)
       },
       containsAnyPanel: { [weak self] point in
         self?.containsAnyPanel(screenPoint: point) ?? false
@@ -7562,7 +7563,9 @@ final class AgentIslandAppDelegate: NSObject, NSApplicationDelegate {
   }
 }
 
-#if !AGENT_ISLAND_INTERACTION_TEST
+#if CINDY_NATIVE
+MainActor.assumeIsolated { runNativeStatus() }
+#elseif !AGENT_ISLAND_INTERACTION_TEST
 let app = NSApplication.shared
 let delegate = AgentIslandAppDelegate()
 app.delegate = delegate
