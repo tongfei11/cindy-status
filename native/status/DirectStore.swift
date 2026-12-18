@@ -13,18 +13,10 @@ final class DirectStore: ObservableObject {
     private var flights: [String: Task<Void, Never>] = [:]
     private var generation: [String: UUID] = [:]
 
-    nonisolated static func legacyHiddenIds(root: JSONObject) -> Set<String> {
-        Set(root.directRows("accounts").filter { $0["islandHidden"] as? Bool == true }.map { "direct:" + $0.string("id") })
-    }
-
-    init(defaults: UserDefaults = .standard, legacyURL: URL = URL.applicationSupportDirectory.appending(path: "Cindy Status/settings.json")) {
+    init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let data = defaults.data(forKey: storageKey) {
             items = (try? JSONDecoder().decode([DirectItem].self, from: data)) ?? []
-        } else if let data = try? Data(contentsOf: legacyURL),
-                  let legacy = try? JSONSerialization.jsonObject(with: data) as? JSONObject {
-            items = DirectItem.migrate(legacy.directRows("accounts"))
-            persist()
         }
         publish()
     }
@@ -38,7 +30,7 @@ final class DirectStore: ObservableObject {
         let counts = Dictionary(grouping: items.filter(\.enabled), by: \.provider).mapValues(\.count)
         accounts = items.map { item in
             let quota = readings[item.id]
-            let error = item.requiresReentry ? DirectFailure.missing.message : errors[item.id]
+            let error = errors[item.id]
             var badge: Int?
             if item.enabled, (counts[item.provider] ?? 0) > 1 {
                 badges[item.provider, default: 0] += 1
@@ -81,7 +73,7 @@ final class DirectStore: ObservableObject {
 
     private func start(_ item: DirectItem) {
         let id = item.id
-        guard item.enabled, !item.requiresReentry, flights[id] == nil,
+        guard item.enabled, flights[id] == nil,
               (retryAt[id] ?? .distantPast) <= Date() else { return }
         let stamp = UUID()
         generation[id] = stamp
@@ -131,12 +123,10 @@ final class DirectStore: ObservableObject {
             guard !item.provider.cliOnly else { throw DirectFailure("请使用 CLI 登录") }
             try DirectKeychain.set(item.key, secret: token)
             item.hasSecret = true
-            item.requiresReentry = false
         } else if clear && item.provider.local {
             if item.hasSecret { try DirectKeychain.set(item.key, secret: "") }
             item.hasSecret = false
-            item.requiresReentry = false
-        } else if item.requiresReentry || (!item.provider.local && !item.hasSecret) {
+        } else if !item.provider.local && !item.hasSecret {
             throw DirectFailure("请填写访问令牌或 API Key")
         }
         invalidate(item.id)
@@ -167,6 +157,6 @@ final class DirectStore: ObservableObject {
     }
 
     func contains(_ login: DirectLogin) -> Bool {
-        items.contains { $0.provider == login.item.provider && $0.credentialPath == login.item.credentialPath && !$0.hasSecret && !$0.requiresReentry }
+        items.contains { $0.provider == login.item.provider && $0.credentialPath == login.item.credentialPath && !$0.hasSecret }
     }
 }

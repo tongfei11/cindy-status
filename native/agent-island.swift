@@ -3,84 +3,6 @@ import Foundation
 import QuartzCore
 import SwiftUI
 
-private let agentIslandSoundIds: Set<String> = [
-  "startup-chime",
-  "ring-chime",
-  "item-found",
-  "gem-collect",
-  "item-fanfare",
-  "victory-fanfare",
-  "error-buzz",
-  "secret-chime",
-]
-
-final class AgentIslandSoundPlayer: NSObject, NSSoundDelegate {
-  static let shared = AgentIslandSoundPlayer()
-
-  private var activeSounds: [NSSound] = []
-
-  func play(soundId: String) {
-    guard agentIslandSoundIds.contains(soundId), let url = soundURL(soundId: soundId) else {
-      return
-    }
-    play(url: url)
-  }
-
-  func play(filePath: String) {
-    guard !filePath.isEmpty else { return }
-    let url = URL(fileURLWithPath: filePath)
-    guard FileManager.default.fileExists(atPath: url.path) else {
-      return
-    }
-    play(url: url)
-  }
-
-  private func play(url: URL) {
-    guard let sound = NSSound(contentsOf: url, byReference: false) else {
-      return
-    }
-    sound.volume = 0.58
-    sound.delegate = self
-    activeSounds.append(sound)
-    sound.play()
-  }
-
-  func sound(_ sound: NSSound, didFinishPlaying flag: Bool) {
-    activeSounds.removeAll { $0 === sound }
-  }
-
-  private func soundURL(soundId: String) -> URL? {
-    for base in soundBaseDirectories() {
-      let url = base
-        .appendingPathComponent("sounds", isDirectory: true)
-        .appendingPathComponent("\(soundId).mp3")
-      if FileManager.default.fileExists(atPath: url.path) {
-        return url
-      }
-    }
-    return nil
-  }
-
-  private func soundBaseDirectories() -> [URL] {
-    var urls: [URL] = []
-    let environment = ProcessInfo.processInfo.environment
-    if let assetDir = environment["XDT_AGENT_ISLAND_ASSET_DIR"], !assetDir.isEmpty {
-      urls.append(URL(fileURLWithPath: assetDir))
-    }
-    if let executablePath = CommandLine.arguments.first, !executablePath.isEmpty {
-      urls.append(URL(fileURLWithPath: executablePath).deletingLastPathComponent())
-    }
-    urls.append(
-      URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-        .appendingPathComponent("apps")
-        .appendingPathComponent("desktop")
-        .appendingPathComponent("native")
-        .appendingPathComponent("agent-island")
-    )
-    return urls
-  }
-}
-
 enum AgentIslandMascotAnimationState: Equatable {
   case idle
   case working
@@ -759,12 +681,7 @@ struct SpriteMascotConfig {
   )
 }
 
-/// 灵动岛角色清单与查表：新增角色时只改这里(加 `skins` 条目 + `spriteConfig` 分支)，
-/// 运行时渲染和 `preview:island-mascots` 预览网格都会自动覆盖新角色。
-/// `skins` 必须与 `src/shared/agentIsland.ts` 的 `AGENT_ISLAND_MASCOT_SKINS` 保持一致。
 enum AgentIslandMascotCatalog {
-  /// 顺序与 `src/shared/agentIsland.ts` 的 `AGENT_ISLAND_MASCOT_SKINS` 一致
-  /// (也就是设置页列表的展示顺序)，预览网格同样按这个顺序铺。
   static let skins: [String] = [
     "cindy",
     "blackcat",
@@ -1234,26 +1151,6 @@ struct AgentIslandScreenMetrics: Codable, Equatable {
     signature: "fallback"
   )
 
-  var dictionary: [String: Any] {
-    [
-      "displayId": displayId,
-      "frame": [
-        "x": frame.x,
-        "y": frame.y,
-        "width": frame.width,
-        "height": frame.height,
-      ],
-      "hasNotch": hasNotch,
-      "hasSystemIsland": hasSystemIsland,
-      "notchWidth": notchWidth,
-      "topBarHeight": topBarHeight,
-      "menuBarHeight": menuBarHeight,
-      "safeAreaTop": safeAreaTop,
-      "isMain": isMain,
-      "signature": signature,
-    ]
-  }
-
   func disablingHardwareNotchLayout() -> AgentIslandScreenMetrics {
     let simulatedNotchWidth = min(
       Double(AgentIslandScreenMetricsConfig.simulatedNotchMaxWidth),
@@ -1474,8 +1371,6 @@ struct AgentIslandCompactReminder: Codable {
   let until: Double
 }
 
-/// One plan's remaining quota; main decides every value (see `AgentIslandQuotaItem` in
-/// `shared/agentIsland.ts`), including the nominal `width` used to decide what fits.
 struct AgentIslandQuotaItem: Codable, Equatable, Identifiable {
   let id: String
   let logoSvg: String
@@ -1564,18 +1459,6 @@ struct AgentIslandDisplayState: Codable {
   }
 }
 
-struct IncomingMessage: Codable {
-  let type: String
-  let requestId: String?
-  let success: Bool?
-  let state: AgentIslandDisplayState?
-  let frame: AgentIslandCarrierFrame?
-  let frames: [AgentIslandCarrierFrame]?
-  let statesByDisplayId: [String: AgentIslandDisplayState]?
-  let soundId: String?
-  let soundPath: String?
-}
-
 final class AgentIslandModel: ObservableObject {
   @Published var state = AgentIslandDisplayState.empty
   @Published var carrierWidth: CGFloat = 680
@@ -1646,7 +1529,7 @@ private let hardwareNotchCenterTolerance: CGFloat = 2
 private let agentIslandCarrierShrinkDelay: TimeInterval = 0.42
 private let agentIslandDebugLoggingEnabled =
   ProcessInfo.processInfo.environment["XDT_AGENT_ISLAND_DEBUG_LOGS"] == "1"
-// 状态语义色 —— 与 app 内 renderer 的全端统一色表对齐(themes/colors.ts):
+// 状态语义色
 //   running = Thinking Orange #FF6600(--status-bar-accent)
 //   needs-interaction = TapTap 蓝 #00D9C5(--card-status-awaiting dark 值)
 //   error = 红 #EF4444(--card-status-error)
@@ -1702,8 +1585,6 @@ private enum AgentIslandTopBarHeightMode {
   case custom
 }
 
-/// Internal screen/notch knobs. These mirror the TypeScript defaults in
-/// shared/agentIsland.ts and are intentionally not user-facing yet.
 private enum AgentIslandScreenMetricsConfig {
   static let topBarHeightMode: AgentIslandTopBarHeightMode = .matchNotch
   static let customTopBarHeight: CGFloat = 37
@@ -1884,13 +1765,6 @@ enum AgentIslandScreenMetricsProvider {
     )
   }
 
-  static func preferredDisplayId() -> Int? {
-    guard let screen = preferredScreen() else {
-      return nil
-    }
-    return displayId(for: screen)
-  }
-
   static func screenHasNotch(_ screen: NSScreen) -> Bool {
     if #available(macOS 12.0, *) {
       return screen.auxiliaryTopLeftArea != nil || screen.auxiliaryTopRightArea != nil
@@ -1983,88 +1857,7 @@ enum AgentIslandScreenMetricsProvider {
     )
   }
 
-  private static func preferredScreen() -> NSScreen? {
-    let screens = NSScreen.screens
-    guard !screens.isEmpty else {
-      return NSScreen.main
-    }
-    if let activeWindowBounds = frontmostApplicationWindowBounds() {
-      let center = CGPoint(x: activeWindowBounds.midX, y: activeWindowBounds.midY)
-      if let screen = screens.first(where: { $0.frame.contains(center) }) {
-        return screen
-      }
-      let bestOverlap = screens
-        .map { screen in (screen, overlapArea(lhs: screen.frame, rhs: activeWindowBounds)) }
-        .max { lhs, rhs in lhs.1 < rhs.1 }
-      if let bestOverlap, bestOverlap.1 > 0 {
-        return bestOverlap.0
-      }
-    }
-    if let notchedScreen = screens.first(where: { screenHasNotch($0) || screenHasSystemIsland($0) }) {
-      return notchedScreen
-    }
-    return NSScreen.main ?? screens.first
-  }
 
-  private static func overlapArea(lhs: CGRect, rhs: CGRect) -> CGFloat {
-    let intersection = lhs.intersection(rhs)
-    guard !intersection.isNull, !intersection.isEmpty else {
-      return 0
-    }
-    return intersection.width * intersection.height
-  }
-
-  private static func frontmostApplicationWindowBounds() -> CGRect? {
-    guard let frontApp = NSWorkspace.shared.frontmostApplication else {
-      return nil
-    }
-    let ownPID = ProcessInfo.processInfo.processIdentifier
-    let preferredPID: pid_t? = frontApp.processIdentifier == ownPID ? nil : frontApp.processIdentifier
-
-    guard let windowList = CGWindowListCopyWindowInfo(
-      [.optionOnScreenOnly, .excludeDesktopElements],
-      kCGNullWindowID
-    ) as? [[String: Any]] else {
-      return nil
-    }
-
-    for window in windowList {
-      guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
-        pid != ownPID,
-        let layer = window[kCGWindowLayer as String] as? Int,
-        layer == 0,
-        let bounds = window[kCGWindowBounds as String] as? [String: Any],
-        let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
-        rect.width > 0,
-        rect.height > 0
-      else {
-        continue
-      }
-      if let preferredPID, pid != preferredPID {
-        continue
-      }
-      return rect
-    }
-
-    guard preferredPID != nil else {
-      return nil
-    }
-    for window in windowList {
-      guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
-        pid != ownPID,
-        let layer = window[kCGWindowLayer as String] as? Int,
-        layer == 0,
-        let bounds = window[kCGWindowBounds as String] as? [String: Any],
-        let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
-        rect.width > 0,
-        rect.height > 0
-      else {
-        continue
-      }
-      return rect
-    }
-    return nil
-  }
 }
 
 struct AgentIslandLayout: Equatable {
@@ -3237,7 +3030,7 @@ struct AgentIslandQuotaRow: View {
   let items: [AgentIslandQuotaItem]
   let maxWidth: CGFloat
 
-  // Mirrors the `AGENT_ISLAND_QUOTA_*` metrics in `shared/agentIsland.ts`.
+
   static let logoSize: CGFloat = 13
   static let logoGap: CGFloat = 4
   static let chipSpacing: CGFloat = 8
@@ -3351,7 +3144,6 @@ struct PillBadge: View {
     let color: Color
   }
 
-  /// Mirrors `getAgentIslandCompactBadgeSegments` in `shared/agentIsland.ts`:
   /// running only → `running`; attention + running → `attention · running`;
   /// attention only → `attention`; neither → session count.
   static func runs(pillSnapshot: AgentIslandPillSnapshot) -> [Run] {
@@ -3389,13 +3181,7 @@ struct PillBadge: View {
   /// Width the hardware-notch layout reserves for the badge so a multi-digit count is
   /// never clipped.
   ///
-  /// This is deliberately a *nominal* width computed from digit counts, not an `NSFont`
-  /// measurement: main computes the carrier width from the very same formula in
-  /// `getAgentIslandCompactBadgeWidth` (`shared/agentIsland.ts`), and the two must agree
-  /// exactly. A measured value here would sit a few points below the TS estimate, and
-  /// every snap comparison against the delivered width would silently miss.
-  /// `nominalCharWidth` is an upper bound on the real advance, so the reserved width is
-  /// always at least what SwiftUI draws — `badge-probe` harness asserts that.
+  /// Reserve a fixed width per digit so snap thresholds stay stable.
   static func intrinsicWidth(pillSnapshot: AgentIslandPillSnapshot, compact: Bool) -> CGFloat {
     let metrics = metrics(pillSnapshot: pillSnapshot, compact: compact)
     let segmentsWidth = metrics.segments.reduce(CGFloat(0)) { total, segment in
@@ -3407,8 +3193,6 @@ struct PillBadge: View {
 
   private static let runSpacing: CGFloat = 1
   private static let contentInset: CGFloat = 2
-  /// Upper bound for one monospaced 10pt digit (real advance is ~6pt). Mirrors
-  /// `AGENT_ISLAND_COMPACT_BADGE_CHAR_WIDTH_BOUND` on the TS side.
   private static let nominalCharWidth: CGFloat = 7
   /// Per-segment rounding slack; SwiftUI lays out and rounds every `Text` run
   /// separately. Mirrors `AGENT_ISLAND_COMPACT_BADGE_SEGMENT_ROUNDING_SLACK`.
@@ -3425,7 +3209,7 @@ struct PillBadge: View {
     .lineLimit(1)
     .padding(.horizontal, Self.contentInset)
     .frame(minWidth: metrics.minWidth, minHeight: compact ? 18 : 20)
-    // Keep the full reserved width (mirrored on the TS side) instead of letting a
+    // Keep the full reserved width instead of letting a
     // squeezed `minWidth` frame truncate multi-digit text.
     .fixedSize(horizontal: true, vertical: false)
   }
@@ -4017,11 +3801,13 @@ struct ExpandedSessionHeaderLine: View {
     let title = Text(expandedPrimaryTitle(for: session, strings: strings))
       .foregroundColor(Color.white.opacity(0.92))
     if let mention = session.groupChat?.mentionLabel {
-      return title + Text(" · \(mention)").foregroundColor(Color.white.opacity(0.65))
+      let suffix = Text(" · \(mention)").foregroundColor(Color.white.opacity(0.65))
+      return Text("\(title)\(suffix)")
     }
     guard let group = companionGroupName else { return title }
     // The group yields first when the line is too narrow: the speaker stays readable.
-    return title + Text(" · \(group)").foregroundColor(Color.white.opacity(0.42))
+    let suffix = Text(" · \(group)").foregroundColor(Color.white.opacity(0.42))
+    return Text("\(title)\(suffix)")
   }
 
   private var titleHelp: String {
@@ -5336,7 +5122,7 @@ final class AgentIslandController {
   private var activeSnapAnimationTargetFrame: NSRect?
 
   init(
-    eventSink: @escaping ([String: Any]) -> Void = emitJson,
+    eventSink: @escaping ([String: Any]) -> Void,
     containsAnyPanel: @escaping (NSPoint) -> Bool = { _ in false }
   ) {
     self.eventSink = eventSink
@@ -6813,21 +6599,19 @@ final class AgentIslandController {
 }
 
 final class AgentIslandDisplayControllerManager {
-  var onEvent: ([String: Any]) -> Void = emitJson
+  var onEvent: (([String: Any]) -> Void)?
   private var controllers: [Int: AgentIslandController] = [:]
 
   func apply(
     state: AgentIslandDisplayState,
-    frames: [AgentIslandCarrierFrame],
-    statesByDisplayId: [String: AgentIslandDisplayState]? = nil
+    frames: [AgentIslandCarrierFrame]
   ) {
     let nextDisplayIds = Set(frames.map(\.displayId))
     for displayId in controllers.keys where !nextDisplayIds.contains(displayId) {
       controllers.removeValue(forKey: displayId)?.close()
     }
     for frame in frames {
-      let stateForDisplay = statesByDisplayId?[String(frame.displayId)] ?? state
-      controller(for: frame.displayId).apply(state: stateForDisplay, frame: frame)
+      controller(for: frame.displayId).apply(state: state, frame: frame)
     }
   }
 
@@ -6846,7 +6630,7 @@ final class AgentIslandDisplayControllerManager {
       eventSink: { [weak self] payload in
         var next = payload
         next["displayId"] = displayId
-        self?.onEvent(next)
+        self?.onEvent?(next)
       },
       containsAnyPanel: { [weak self] point in
         self?.containsAnyPanel(screenPoint: point) ?? false
@@ -6862,713 +6646,3 @@ final class AgentIslandDisplayControllerManager {
     }
   }
 }
-
-func emitJson(_ payload: [String: Any]) {
-  do {
-    let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
-    FileHandle.standardOutput.write(data)
-    FileHandle.standardOutput.write(Data([0x0a]))
-  } catch {
-    let fallback = "{\"type\":\"error\",\"message\":\"Could not encode agent island event.\"}\n"
-    FileHandle.standardError.write(Data(fallback.utf8))
-  }
-  fflush(stdout)
-}
-
-enum AgentIslandDebugHarness {
-  static func makeUpdate() -> (state: AgentIslandDisplayState, frame: AgentIslandCarrierFrame)? {
-    guard let mode = ProcessInfo.processInfo.environment["XDT_AGENT_ISLAND_DEBUG"], !mode.isEmpty else {
-      return nil
-    }
-    let screen = NSScreen.main ?? NSScreen.screens.first
-    let screenFrame = screen?.frame ?? NSRect(x: 0, y: 0, width: 1728, height: 1117)
-    let displayId = (screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.intValue ?? 1
-    let frameWidth = min(800, max(428, screenFrame.width - 40))
-    let displayBounds = AgentIslandRect(
-      x: Double(screenFrame.minX),
-      y: 0,
-      width: Double(screenFrame.width),
-      height: Double(screenFrame.height)
-    )
-    // Mirrors main's default on Dynamic Island displays (computeAgentIslandSystemIslandDefaultCenterXRatio):
-    // right of the system island's expanded footprint, clamped to the screen.
-    var centerX = screenFrame.midX
-    if let screen, AgentIslandScreenMetricsProvider.screenHasSystemIsland(screen) {
-      centerX = min(screenFrame.maxX - frameWidth / 2, screenFrame.midX + 131 + 12 + 298 / 2)
-    }
-    let frame = AgentIslandCarrierFrame(
-      x: Double(centerX - frameWidth / 2),
-      y: 0,
-      width: Double(frameWidth),
-      height: 640,
-      displayId: displayId,
-      displayBounds: displayBounds,
-      contentWidth: nil
-    )
-    return (debugState(mode: mode), frame)
-  }
-
-  private static func debugState(mode: String) -> AgentIslandDisplayState {
-    let now = Date().timeIntervalSince1970 * 1000
-    let sessions = debugSessions(now: now)
-    switch mode {
-    case "idle":
-      return AgentIslandDisplayState.empty
-    case "completion":
-      return displayState(
-        mode: "expanded",
-        displayPolicy: "transient",
-        displaySurface: "completionCard",
-        currentSessionId: sessions[3].sessionId,
-        sessions: sessions,
-        now: now
-      )
-    case "interaction":
-      return displayState(
-        mode: "expanded",
-        displayPolicy: "blocking",
-        displaySurface: "interactionCard",
-        currentSessionId: sessions[1].sessionId,
-        sessions: sessions,
-        now: now
-      )
-    default:
-      return displayState(
-        mode: "expanded",
-        displayPolicy: "manualExpanded",
-        displaySurface: "sessionList",
-        currentSessionId: sessions[0].sessionId,
-        sessions: sessions,
-        now: now
-      )
-    }
-  }
-
-  private static func displayState(
-    mode: String,
-    displayPolicy: String,
-    displaySurface: String,
-    currentSessionId: String,
-    sessions: [AgentIslandSession],
-    now: Double
-  ) -> AgentIslandDisplayState {
-    let current = sessions.first { $0.sessionId == currentSessionId } ?? sessions[0]
-    let runningCount = sessions.filter { $0.phase == "running" }.count
-    let pendingCount = sessions.filter { $0.phase == "needs-interaction" }.count
-    let unreadDoneCount = sessions.filter { $0.phase == "completed" || $0.phase == "error" }.count
-    return AgentIslandDisplayState(
-      visible: true,
-      mode: mode,
-      notchStatus: mode == "expanded" ? "expanded" : "peek",
-      displayPolicy: displayPolicy,
-      displaySurface: displaySurface,
-      layoutMode: mode == "expanded" ? "normal" : "compact",
-      appFocused: false,
-      smartSuppressed: false,
-      shadowVisible: mode == "expanded",
-      currentSessionId: current.sessionId,
-      expandedDisplayId: nil,
-      pillSnapshot: AgentIslandPillSnapshot(
-        priorityId: current.sessionId,
-        priorityStatus: current.phase,
-        priorityMicroTitle: current.displayTitle,
-        priorityCompactTitle: current.displayTitle,
-        sessionCount: sessions.count,
-        runningSessionCount: runningCount,
-        pendingInteractionCount: pendingCount,
-        unreadCompletedCount: unreadDoneCount,
-        deferredRevealCount: 1,
-        attentionCount: unreadDoneCount + pendingCount
-      ),
-      sessions: sessions,
-      totalCount: sessions.count,
-      measuredContentHeight: 0,
-      strings: .fallback,
-      soundSettings: .fallback,
-      mascotSkin: defaultAgentIslandMascotSkin,
-      updatedAt: now
-    )
-  }
-
-  private static func debugSessions(now: Double) -> [AgentIslandSession] {
-    [
-      debugSession("debug-1", title: "Run island review", project: "xdt-maker", detail: "$ pnpm test", phase: "running", agent: "codex", startedAt: now - 42_000),
-      debugSession("debug-2", title: "Approve file edit", project: "desktop", detail: "macos-agent-island-helper.swift", phase: "needs-interaction", agent: "claude-code", interactionKind: "permission", startedAt: now - 68_000),
-      debugSession("debug-3", title: "Polish compact status", project: "maker-core", detail: "Thinking", phase: "running", agent: "codex", startedAt: now - 95_000),
-      debugSession("debug-4", title: "Render mock payload", project: "native-helper", detail: "", phase: "completed", agent: "codex", startedAt: now - 132_000),
-      debugSession("debug-5", title: "Fix notification edge case", project: "main", detail: "Renderer did not ACK", phase: "error", agent: "claude-code", startedAt: now - 164_000),
-      debugSession("debug-6", title: "Update settings copy", project: "renderer", detail: "$ pnpm lint", phase: "running", agent: "codex", startedAt: now - 190_000),
-      debugSession("debug-7", title: "Archive old task", project: "server", detail: "", phase: "completed", agent: "codex", startedAt: now - 240_000),
-    ]
-  }
-
-  private static func debugSession(
-    _ id: String,
-    title: String,
-    project: String,
-    detail: String,
-    phase: String,
-    agent: String,
-    interactionKind: String? = nil,
-    startedAt: Double
-  ) -> AgentIslandSession {
-    AgentIslandSession(
-      sessionId: id,
-      title: title,
-      projectName: project,
-      detail: detail,
-      compactDetail: detail,
-      messagePreview: nil,
-      phase: phase,
-      agentKind: agent,
-      interactionKind: interactionKind,
-      permissionAction: interactionKind == "permission" ? AgentIslandPermissionAction(requestId: "\(id)-request", canAllowForSession: true) : nil,
-      attention: phase == "needs-interaction" || phase == "completed" || phase == "error",
-      activityLines: [
-        AgentIslandActivityLine(id: "\(id)-1", kind: "user", text: title),
-        AgentIslandActivityLine(id: "\(id)-2", kind: "assistant", text: detail.isEmpty ? expandedStatusTextForPhase(phase, strings: .fallback) : detail),
-      ],
-      startedAt: startedAt,
-      lastActivityAt: startedAt + 18_000
-    )
-  }
-
-  private static func expandedStatusTextForPhase(_ phase: String, strings: AgentIslandStrings) -> String {
-    switch phase {
-    case "completed": return strings.completed
-    case "error": return strings.error
-    case "needs-interaction": return strings.needsInput
-    default: return strings.running
-    }
-  }
-}
-
-// MARK: - 角色预览网格(开发调试用，不参与产品运行路径)
-
-private let agentIslandMascotPreviewStates: [(state: AgentIslandMascotAnimationState, label: String)] = [
-  (.idle, "idle"),
-  (.working, "working"),
-  (.waitingApproval, "waitingApproval"),
-  (.completed, "completed"),
-]
-
-private enum AgentIslandMascotPreviewAppearance: String, CaseIterable, Identifiable {
-  case dark
-  case light
-  case both
-
-  var id: String { rawValue }
-
-  var title: String {
-    switch self {
-    case .dark: return "Dark"
-    case .light: return "Light"
-    case .both: return "两种模式"
-    }
-  }
-}
-
-/// 预览窗口的启动开关(命令行参数,不走环境变量:见 AgentIslandMascotPreview 的说明)。
-private let agentIslandMascotPreviewFlag = "--mascot-preview"
-
-private let agentIslandMascotPreviewZooms: [Double] = [1, 2, 3, 4, 6, 8]
-
-/// 角色在产品里的真实渲染尺寸：
-/// 16pt 收起 pill、18pt 紧凑行、20pt 展开态（灵动岛原生，本文件的调用点）；
-/// 40pt 是设置页「图标皮肤」列表里的角色本体尺寸（renderer 的 `h-10 w-10`，
-/// 见 AgentIslandSection.tsx `MascotPreviewImage` / `SpriteMascotPreview`）。
-/// 设置页那套是 React/CSS 重画的，这里只作同尺寸参照，用来核对放大后的形态。
-private let agentIslandMascotRealSizes: [(size: Double, label: String)] = [
-  (16, "16 收起"),
-  (18, "18 紧凑"),
-  (20, "20 展开"),
-  (40, "40 设置页"),
-]
-
-/// 单个「角色 × 状态」格子。底板只是预览用的对比背景，不代表产品视觉规范。
-/// `size` 始终是产品真实渲染尺寸，`zoom` 只做视觉放大(几何比例不变)，便于肉眼看清细节。
-private struct AgentIslandMascotPreviewCell: View {
-  let skin: String
-  let state: AgentIslandMascotAnimationState
-  let label: String
-  let size: CGFloat
-  let zoom: CGFloat
-  let isDark: Bool
-
-  private var boxSide: CGFloat { size * zoom + 24 }
-
-  var body: some View {
-    VStack(spacing: 6) {
-      ZStack {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-          .fill(isDark ? Color(white: 0.06) : Color(white: 0.97))
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-          .strokeBorder(isDark ? Color(white: 1.0, opacity: 0.10) : Color(white: 0.0, opacity: 0.10))
-        AgentIslandMascotView(skin: skin, state: state, size: size)
-          .scaleEffect(zoom)
-      }
-      .frame(width: boxSide, height: boxSide)
-      Text(label)
-        .font(.system(size: 10, weight: .medium, design: .monospaced))
-        .foregroundStyle(.secondary)
-    }
-  }
-}
-
-/// 一整块网格：行 = 角色(取自 `AgentIslandMascotCatalog.skins`)，列 = 动画状态。
-private struct AgentIslandMascotPreviewGrid: View {
-  let size: CGFloat
-  let zoom: CGFloat
-  let isDark: Bool
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
-      ForEach(AgentIslandMascotCatalog.skins, id: \.self) { skin in
-        HStack(alignment: .top, spacing: 16) {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(skin)
-              .font(.system(size: 12, weight: .semibold, design: .monospaced))
-            Text(AgentIslandMascotCatalog.spriteConfig(for: skin) == nil ? "vector" : "sprite")
-              .font(.system(size: 9))
-              .foregroundStyle(.tertiary)
-          }
-          .frame(width: 96, alignment: .leading)
-          .padding(.top, max(0, size * zoom / 2 - 8))
-
-          ForEach(agentIslandMascotPreviewStates, id: \.label) { entry in
-            AgentIslandMascotPreviewCell(
-              skin: skin,
-              state: entry.state,
-              label: entry.label,
-              size: size,
-              zoom: zoom,
-              isDark: isDark
-            )
-          }
-        }
-      }
-    }
-  }
-}
-
-/// 预览控件状态。本文件是顶层脚本(main.swift)模式，`@State` 的内联默认值在这里不可靠
-/// (会退化成零值)，所以初值统一放到这个 model 的 init 里显式赋。
-/// 另外这里的控件一律用 `Picker` 而不是 `Slider`：`Slider` 在本文件里出现过首帧把绑定值
-/// 写回下界(初值丢失)，宽度受限时尤其容易触发。
-private final class AgentIslandMascotPreviewModel: ObservableObject {
-  @Published var appearance: AgentIslandMascotPreviewAppearance
-  @Published var mascotSize: Double
-  @Published var zoom: Double
-  @Published var animationsActive: Bool
-  @Published var animationEpoch: Int
-
-  init() {
-    appearance = .dark
-    // 默认 = 灵动岛展开态真实尺寸 1:1，看细节再点放大档位，避免预览失真。
-    mascotSize = 20
-    zoom = 1
-    animationsActive = true
-    animationEpoch = 0
-  }
-
-  /// 首帧过后重新压一遍默认值。init 里的初值会被首帧布局改写(本文件的老毛病，
-  /// 现有视图同样靠 onAppear 重置来兜)，这里补一刀保证工具条选中态与实际一致。
-  func applyDefaults() {
-    appearance = .dark
-    mascotSize = 20
-    zoom = 1
-    animationsActive = true
-  }
-}
-
-/// 自绘档位选择器。系统 `Picker` / `Slider` / `Toggle` 在本文件里会把绑定值改写成首项或
-/// 下界(初值丢失)，这里改成 Button + 自管高亮，显示与 model 必然一致。
-private struct AgentIslandPreviewChoice<Value: Equatable>: View {
-  let options: [(value: Value, label: String)]
-  @Binding var selection: Value
-
-  var body: some View {
-    HStack(spacing: 4) {
-      ForEach(Array(options.indices), id: \.self) { index in
-        let option = options[index]
-        let isActive = option.value == selection
-        Button {
-          selection = option.value
-        } label: {
-          Text(option.label)
-            .font(.system(size: 11, weight: isActive ? .semibold : .regular))
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(
-              RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(isActive ? Color.accentColor.opacity(0.24) : Color.primary.opacity(0.06))
-            )
-        }
-        .buttonStyle(.plain)
-      }
-    }
-  }
-}
-
-private struct AgentIslandMascotPreviewView: View {
-  @ObservedObject var model: AgentIslandMascotPreviewModel
-
-  private var appearance: AgentIslandMascotPreviewAppearance { model.appearance }
-  private var mascotSize: CGFloat { CGFloat(model.mascotSize) }
-
-  var body: some View {
-    VStack(spacing: 0) {
-      toolbar
-      Divider()
-      ScrollView([.vertical, .horizontal]) {
-        VStack(alignment: .leading, spacing: 28) {
-          switch appearance {
-          case .dark:
-            grid(isDark: true)
-          case .light:
-            grid(isDark: false)
-          case .both:
-            labeledGrid(title: "Dark", isDark: true)
-            labeledGrid(title: "Light", isDark: false)
-          }
-        }
-        .padding(24)
-      }
-    }
-    .frame(minWidth: 720, minHeight: 480)
-    .onAppear {
-      model.applyDefaults()
-    }
-  }
-
-  private var toolbar: some View {
-    HStack(spacing: 14) {
-      AgentIslandPreviewChoice(
-        options: AgentIslandMascotPreviewAppearance.allCases.map { ($0, $0.title) },
-        selection: $model.appearance
-      )
-
-      HStack(spacing: 6) {
-        Text("真实尺寸")
-          .font(.system(size: 11))
-          .foregroundStyle(.secondary)
-        AgentIslandPreviewChoice(
-          options: agentIslandMascotRealSizes.map { ($0.size, $0.label) },
-          selection: $model.mascotSize
-        )
-      }
-
-      HStack(spacing: 6) {
-        Text("放大")
-          .font(.system(size: 11))
-          .foregroundStyle(.secondary)
-        AgentIslandPreviewChoice(
-          options: agentIslandMascotPreviewZooms.map { ($0, "\(Int($0))×") },
-          selection: $model.zoom
-        )
-      }
-
-      AgentIslandPreviewChoice(
-        options: [(true, "播放"), (false, "暂停")],
-        selection: $model.animationsActive
-      )
-
-      Button("从头播放") {
-        model.animationEpoch += 1
-      }
-      .font(.system(size: 11))
-
-      Spacer()
-
-      Text(
-        "\(AgentIslandMascotCatalog.skins.count) 角色 × \(agentIslandMascotPreviewStates.count) 状态 · 渲染 \(Int(model.mascotSize))pt"
-      )
-      .font(.system(size: 11, design: .monospaced))
-      .foregroundStyle(.secondary)
-    }
-    .padding(.horizontal, 20)
-    .padding(.vertical, 12)
-  }
-
-  private func grid(isDark: Bool) -> some View {
-    AgentIslandMascotPreviewGrid(size: mascotSize, zoom: CGFloat(model.zoom), isDark: isDark)
-      .agentIslandMascotAnimationsActive(model.animationsActive)
-      .agentIslandMascotAnimationEpoch(model.animationEpoch)
-  }
-
-  private func labeledGrid(title: String, isDark: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text(title)
-        .font(.system(size: 12, weight: .bold, design: .monospaced))
-        .foregroundStyle(.secondary)
-      grid(isDark: isDark)
-    }
-  }
-}
-
-/// 由命令行参数 `--mascot-preview` 触发的独立预览窗口。
-/// 刻意**不用环境变量**做开关：主进程 spawn helper 时会继承 `process.env`
-/// (见 MacAgentIslandNativeHost.ts)，用户环境里若意外设置了该变量，产品 helper 会进
-/// 预览分支、不 emit ready，被主进程判定超时反复重启。而 spawn 传的 argv 是空数组，
-/// 命令行参数不存在这条泄漏路径。
-/// 走这条分支时 helper 不读 stdin、不创建刘海面板，只当一个纯本地预览器。
-private enum AgentIslandMascotPreview {
-  static var isEnabled: Bool {
-    CommandLine.arguments.dropFirst().contains(agentIslandMascotPreviewFlag)
-  }
-
-  private static var window: NSWindow?
-  private static var closeObserver: NSObjectProtocol?
-  private static var model: AgentIslandMascotPreviewModel?
-
-  static func present() {
-    let previewModel = AgentIslandMascotPreviewModel()
-    model = previewModel
-    let panel = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 1120, height: 780),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable],
-      backing: .buffered,
-      defer: false
-    )
-    panel.title = "Agent Island — 角色动画预览"
-    panel.contentView = NSHostingView(rootView: AgentIslandMascotPreviewView(model: previewModel))
-    panel.center()
-    panel.isReleasedWhenClosed = false
-    // 预览时常要跟设计稿、素材目录来回对照，置顶省得反复找窗口。
-    panel.level = .floating
-    window = panel
-    closeObserver = NotificationCenter.default.addObserver(
-      forName: NSWindow.willCloseNotification,
-      object: panel,
-      queue: .main
-    ) { _ in
-      NSApp.terminate(nil)
-    }
-    NSApp.setActivationPolicy(.regular)
-    panel.makeKeyAndOrderFront(nil)
-    NSApp.activate(ignoringOtherApps: true)
-  }
-}
-
-/// `--export-mascots <dir>`: writes a still of every skin in each Live Activity status
-/// (`<skin>-running.png`, `-attention.png`, `-completed.png`, 128px) for the widget extension's
-/// asset catalog (native/agent-island/live-activity/build.mjs). The sprite PNGs carry no eyes —
-/// this view draws them — so the extension must use these stills, not the raw sprites.
-private enum AgentIslandMascotExport {
-  static let flag = "--export-mascots"
-
-  static var outputDirectory: URL? {
-    let args = Array(CommandLine.arguments.dropFirst())
-    guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }
-    return URL(fileURLWithPath: args[index + 1], isDirectory: true)
-  }
-
-  @MainActor
-  static func run(to directory: URL) -> Bool {
-    let poses: [(String, AgentIslandMascotAnimationState)] = [
-      ("running", .working), ("attention", .waitingApproval), ("completed", .completed),
-    ]
-    do {
-      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-      for skin in AgentIslandMascotCatalog.skins {
-        for (status, state) in poses {
-          let view = AgentIslandMascotView(skin: skin, state: state, size: 64)
-            .agentIslandMascotAnimationsActive(false)
-          let renderer = ImageRenderer(content: view)
-          renderer.scale = 2
-          guard let image = renderer.cgImage,
-                let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-          else {
-            FileHandle.standardError.write(Data("could not render \(skin) \(status)\n".utf8))
-            return false
-          }
-          try png.write(to: directory.appendingPathComponent("\(skin)-\(status).png"))
-        }
-      }
-      return true
-    } catch {
-      FileHandle.standardError.write(Data("\(error)\n".utf8))
-      return false
-    }
-  }
-}
-
-final class AgentIslandAppDelegate: NSObject, NSApplicationDelegate {
-  private let controllerManager = AgentIslandDisplayControllerManager()
-  private let decoder = JSONDecoder()
-
-  // Display changes must be observed even when no island panels exist.
-  private var screenParameterObserver: NSObjectProtocol?
-  private var workspaceWakeObserver: NSObjectProtocol?
-  private var activeSpaceObserver: NSObjectProtocol?
-  private var activeApplicationObserver: NSObjectProtocol?
-  private var screenMetricsTimer: Timer?
-  private var pendingScreenMetricsForceRefresh = false
-
-  private func observeDisplays() {
-    screenParameterObserver = NotificationCenter.default.addObserver(
-      forName: NSApplication.didChangeScreenParametersNotification,
-      object: nil,
-      queue: .main
-    ) { [weak self] _ in
-      self?.scheduleScreenMetricsPublish()
-    }
-    workspaceWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.didWakeNotification,
-      object: nil,
-      queue: .main
-    ) { [weak self] _ in
-      // Sleep can restore the same display set without emitting the screen-parameter
-      // notification. Refreshing here makes the main process recompute every island
-      // frame against the post-wake display coordinates instead of stale ones.
-      self?.scheduleScreenMetricsPublish(forceRefresh: true)
-    }
-    activeSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.activeSpaceDidChangeNotification,
-      object: nil,
-      queue: .main
-    ) { [weak self] _ in
-      self?.scheduleScreenMetricsPublish()
-    }
-    activeApplicationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-      forName: NSWorkspace.didActivateApplicationNotification,
-      object: nil,
-      queue: .main
-    ) { [weak self] _ in
-      self?.scheduleScreenMetricsPublish()
-    }
-  }
-
-  deinit {
-    if let screenParameterObserver {
-      NotificationCenter.default.removeObserver(screenParameterObserver)
-    }
-    if let workspaceWakeObserver {
-      NSWorkspace.shared.notificationCenter.removeObserver(workspaceWakeObserver)
-    }
-    if let activeSpaceObserver {
-      NSWorkspace.shared.notificationCenter.removeObserver(activeSpaceObserver)
-    }
-    if let activeApplicationObserver {
-      NSWorkspace.shared.notificationCenter.removeObserver(activeApplicationObserver)
-    }
-    screenParameterObserver = nil
-    workspaceWakeObserver = nil
-    activeSpaceObserver = nil
-    activeApplicationObserver = nil
-    screenMetricsTimer?.invalidate()
-    screenMetricsTimer = nil
-  }
-
-  func publishScreenMetrics(forceRefresh: Bool = false) {
-    var payload: [String: Any] = [
-      "type": "screen-metrics",
-      "screens": AgentIslandScreenMetricsProvider.allMetrics().map { $0.dictionary },
-    ]
-    if let preferredDisplayId = AgentIslandScreenMetricsProvider.preferredDisplayId() {
-      payload["preferredDisplayId"] = preferredDisplayId
-    }
-    if forceRefresh {
-      payload["forceRefresh"] = true
-    }
-    emitJson(payload)
-  }
-
-  private func scheduleScreenMetricsPublish(forceRefresh: Bool = false) {
-    pendingScreenMetricsForceRefresh = pendingScreenMetricsForceRefresh || forceRefresh
-    screenMetricsTimer?.invalidate()
-    screenMetricsTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { [weak self] _ in
-      guard let self else { return }
-      self.screenMetricsTimer = nil
-      let forceRefresh = self.pendingScreenMetricsForceRefresh
-      self.pendingScreenMetricsForceRefresh = false
-      self.publishScreenMetrics(forceRefresh: forceRefresh)
-    }
-    RunLoop.main.add(screenMetricsTimer!, forMode: .common)
-  }
-
-  func applicationDidFinishLaunching(_ notification: Notification) {
-    if let directory = AgentIslandMascotExport.outputDirectory {
-      exit(AgentIslandMascotExport.run(to: directory) ? 0 : 1)
-    }
-    if AgentIslandMascotPreview.isEnabled {
-      AgentIslandMascotPreview.present()
-      return
-    }
-    observeDisplays()
-    publishScreenMetrics()
-    emitJson(["type": "ready"])
-    if let update = AgentIslandDebugHarness.makeUpdate() {
-      controllerManager.apply(state: update.state, frames: [update.frame])
-      return
-    }
-    startReadingStdin()
-  }
-
-  private func startReadingStdin() {
-    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-      while let line = readLine() {
-        self?.handleLine(line)
-      }
-      DispatchQueue.main.async {
-        NSApp.terminate(nil)
-      }
-    }
-  }
-
-  private func handleLine(_ line: String) {
-    guard let data = line.data(using: .utf8) else { return }
-    do {
-      let message = try decoder.decode(IncomingMessage.self, from: data)
-      if message.type == "completion-action-result", let requestId = message.requestId {
-        DispatchQueue.main.async {
-          NotificationCenter.default.post(name: .islandCompletionActionResult, object: nil,
-            userInfo: ["requestId": requestId, "success": message.success == true])
-        }
-        return
-      }
-      if message.type == "shutdown" {
-        DispatchQueue.main.async { [controllerManager] in
-          controllerManager.closeAll()
-          NSApp.terminate(nil)
-        }
-        return
-      }
-      if message.type == "play-sound", let soundPath = message.soundPath {
-        DispatchQueue.main.async {
-          AgentIslandSoundPlayer.shared.play(filePath: soundPath)
-        }
-        return
-      }
-      if message.type == "play-sound", let soundId = message.soundId {
-        DispatchQueue.main.async {
-          AgentIslandSoundPlayer.shared.play(soundId: soundId)
-        }
-        return
-      }
-      // An explicit empty list closes panels when the selected display disconnects.
-      guard message.type == "update", let state = message.state,
-            let frames = message.frames ?? message.frame.map({ [$0] }) else {
-        return
-      }
-      DispatchQueue.main.async { [controllerManager] in
-        controllerManager.apply(state: state, frames: frames, statesByDisplayId: message.statesByDisplayId)
-      }
-    } catch {
-      let message = String(describing: error)
-      emitJson(["type": "error", "message": "Could not decode agent island update: \(message)"])
-    }
-  }
-}
-
-#if CINDY_NATIVE
-MainActor.assumeIsolated { runNativeStatus() }
-#elseif !AGENT_ISLAND_INTERACTION_TEST
-let app = NSApplication.shared
-let delegate = AgentIslandAppDelegate()
-app.delegate = delegate
-app.setActivationPolicy(.accessory)
-app.run()
-#endif

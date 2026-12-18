@@ -4,17 +4,6 @@ import Combine
 
 extension AgentIslandScreenMetrics: IslandScreen {}
 
-extension Preferences {
-    static func load() -> Self {
-        let defaults = UserDefaults.standard
-        let saved = defaults.data(forKey: "preferences").flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
-        if let saved, saved.magpieEnabled != nil { return saved }
-        let url = URL.applicationSupportDirectory.appending(path: "Cindy Status/settings.json")
-        let root = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? JSONObject) ?? [:]
-        return migrate(saved, legacy: root, directHidden: DirectStore.legacyHiddenIds(root: root))
-    }
-}
-
 enum Brand {
     static let logos: [String: String] = {
         guard let url = Bundle.main.url(forResource: "logos", withExtension: "json"),
@@ -42,7 +31,7 @@ final class Status: NSObject, NSApplicationDelegate, ObservableObject {
             guard !testing else { return }
             UserDefaults.standard.set(try? JSONEncoder().encode(preferences), forKey: "preferences")
             if oldValue.interval != preferences.interval { schedule() }
-            if oldValue.magpie != preferences.magpie { changeSource() }
+            if oldValue.magpieEnabled != preferences.magpieEnabled { changeSource() }
             else { drawIsland() }
         }
     }
@@ -52,14 +41,7 @@ final class Status: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var loading = false
     @Published var failed = false
     @Published var lastSync: Date?
-    private static func makeDirectStore() -> DirectStore {
-        guard CommandLine.arguments.contains("--smoke-test") else { return DirectStore() }
-        let name = "app.cindystatus.smoke." + UUID().uuidString
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
-        return DirectStore(defaults: defaults)
-    }
-    let direct = Status.makeDirectStore()
+    let direct = DirectStore()
     let bridge = BridgeStore()
     private var directUpdates: AnyCancellable?
     private var operation: Task<Void, Never>?
@@ -114,7 +96,7 @@ final class Status: NSObject, NSApplicationDelegate, ObservableObject {
         NotificationCenter.default.addObserver(self, selector: #selector(displaysChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
         directUpdates = direct.$accounts.sink { [weak self] rows in
-            guard let self, !self.preferences.magpie else { return }
+            guard let self, !self.preferences.magpieEnabled else { return }
             self.accounts = rows
             self.drawIsland()
         }
@@ -216,7 +198,7 @@ final class Status: NSObject, NSApplicationDelegate, ObservableObject {
         loading = false
         failed = false
         lastSync = nil
-        accounts = preferences.magpie ? [] : direct.accounts
+        accounts = preferences.magpieEnabled ? [] : direct.accounts
         drawIsland()
         refresh()
     }
@@ -232,7 +214,7 @@ final class Status: NSObject, NSApplicationDelegate, ObservableObject {
         let current = generation
         operation = Task {
             guard current == generation else { return }
-            if preferences.magpie {
+            if preferences.magpieEnabled {
                 do {
                     let rows = try await gateway.load(refreshDeferred: !testing)
                     guard current == generation else { return }

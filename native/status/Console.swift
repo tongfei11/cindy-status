@@ -50,7 +50,7 @@ struct Console: View {
                         if model.loading { ProgressView().controlSize(.small) }
                         Button("刷新", systemImage: "arrow.clockwise", action: model.refresh)
                             .disabled(model.loading).keyboardShortcut("r")
-                        if !model.preferences.magpie {
+                        if !model.preferences.magpieEnabled {
                             Button(model.accounts.isEmpty ? "添加账号" : "管理账号", systemImage: "person.badge.plus") { manage = true }
                                 .buttonStyle(.borderedProminent)
                         }
@@ -74,7 +74,7 @@ struct Console: View {
 
     @ViewBuilder private var overview: some View {
         HStack {
-            Text((model.preferences.magpie ? "Magpie" : "直连模式") + " · \(model.accounts.count) 个账号")
+            Text((model.preferences.magpieEnabled ? "Magpie" : "直连模式") + " · \(model.accounts.count) 个账号")
             Spacer()
             if let date = model.lastSync { Text("上次同步 " + date.formatted(date: .omitted, time: .standard)) }
         }.foregroundStyle(.secondary)
@@ -82,9 +82,9 @@ struct Console: View {
             Label("无法读取 Magpie 网关，请检查本机网关是否已启动。已有数据可能过期。", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange)
         } else if model.accounts.isEmpty && !model.loading {
-            ContentUnavailableView(model.preferences.magpie ? "等待 Magpie 供应商" : "连接你的 AI 工具",
+            ContentUnavailableView(model.preferences.magpieEnabled ? "等待 Magpie 供应商" : "连接你的 AI 工具",
                 systemImage: "person.crop.circle.badge.plus",
-                description: Text(model.preferences.magpie ? "请在 Magpie 中添加账号并刷新额度。" : "点击「添加账号」，选择本机已登录的账号或手动配置凭据。"))
+                description: Text(model.preferences.magpieEnabled ? "请在 Magpie 中添加账号并刷新额度。" : "点击「添加账号」，选择本机已登录的账号或手动配置凭据。"))
         }
         ScrollView {
             LazyVStack(spacing: 12) {
@@ -98,8 +98,8 @@ struct Console: View {
     private var options: some View {
         Form {
             Section("额度来源") {
-                Toggle("Magpie 模式", isOn: $model.preferences.magpie)
-                Text(model.preferences.magpie
+                Toggle("Magpie 模式", isOn: $model.preferences.magpieEnabled)
+                Text(model.preferences.magpieEnabled
                      ? "从本机 Magpie 网关同步账号。关闭后恢复直连账号及其配置。"
                      : "使用本机已登录的账号或手动添加的凭据。开启 Magpie 后由 Magpie 管理账号。")
                     .foregroundStyle(.secondary)
@@ -138,7 +138,7 @@ struct Console: View {
                 }
             }
             Section("关于与数据") {
-                Text("关闭控制台后，应用会继续在菜单栏运行。Swift 版单独保存设置，不会覆盖 Electron 版的配置。")
+                Text("关闭控制台后，应用会继续在菜单栏运行。手动输入的密钥保存在 macOS 钥匙串。")
                 HStack {
                     Link("项目主页", destination: URL(string: "https://github.com/tongfei11/cindy-status")!)
                     Link("Cindy", destination: URL(string: "https://github.com/makecindy/cindy")!)

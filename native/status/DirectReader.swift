@@ -47,21 +47,8 @@ struct DirectItem: Identifiable, Codable, Equatable {
     var accountID = ""
     var enabled = true
     var hasSecret = false
-    var requiresReentry = false
     var key: String { "direct:" + id }
 
-    static func migrate(_ data: [JSONObject]) -> [Self] {
-        var seen = Set<String>()
-        return data.compactMap { row in
-            let id = row.string("id")
-            guard !id.isEmpty, !id.contains("\0"), row["virtual"] as? Bool != true, row["magpieUser"] == nil,
-                  let provider = DirectProvider(rawValue: row.string("provider")), seen.insert(id).inserted else { return nil }
-            return Self(id: id, provider: provider, name: row.string("name").isEmpty ? provider.name : row.string("name"),
-                        credentialPath: row.string("credentialPath"), cliPath: row.string("cliPath"),
-                        accountID: row.string("accountId"), enabled: row["enabled"] as? Bool ?? true,
-                        requiresReentry: !provider.cliOnly && !row.string("encryptedSecret").isEmpty)
-        }
-    }
 }
 
 private final class DirectNoRedirect: NSObject, URLSessionTaskDelegate {
@@ -125,7 +112,6 @@ enum DirectReader {
 
     static func read(_ item: DirectItem) async throws -> DirectQuota {
         try Task.checkCancellation()
-        if item.requiresReentry { throw DirectFailure.missing }
         if item.provider.cliOnly { return try DirectLocal.readCLI(item) }
         do {
             var token = "", account = item.accountID, region = "us-east-1"

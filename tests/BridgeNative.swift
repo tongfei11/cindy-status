@@ -2,6 +2,7 @@
 import SwiftUI
 import Foundation
 import Security
+import Darwin
 
 @MainActor final class ASRStore: ObservableObject {
     static let shared = ASRStore()
@@ -33,22 +34,40 @@ private final class LoopbackTrust: NSObject, URLSessionDelegate {
 }
 
 @main struct BridgeNativeTests {
+    // Let the kernel choose a free loopback port for each listener, including restarts.
+    private static func availablePort() throws -> UInt16 {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw POSIXError(.EMFILE) }
+        defer { close(fd) }
+        var address = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        address.sin_len = UInt8(length)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        try withUnsafeMutablePointer(to: &address) { pointer in
+            try pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { raw in
+                guard bind(fd, raw, length) == 0, getsockname(fd, raw, &length) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EADDRNOTAVAIL)
+                }
+            }
+        }
+        return UInt16(bigEndian: address.sin_port)
+    }
+
     @MainActor static func main() async throws {
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let directory = temporary.appendingPathComponent("new")
-        let legacy = temporary.appendingPathComponent("old")
         defer { try? FileManager.default.removeItem(at: temporary) }
-        let oldDir = legacy.appendingPathComponent("bridge")
-        let (_, fingerprint) = try BridgeCrypto.identity(directory: oldDir, legacy: nil)
-        let original = try Data(contentsOf: oldDir.appendingPathComponent("server-key.pem"))
+        let (_, fingerprint) = try BridgeCrypto.identity(directory: directory)
+        let original = try Data(contentsOf: directory.appendingPathComponent("server-key.pem"))
         let existingToken = UUID().uuidString
         let existingDevice = BridgeDevice(id: UUID().uuidString, name: "original",
                                           tokenHash: BridgeCrypto.hash(Data(existingToken.utf8)), createdAt: 1000)
-        let port = UInt16.random(in: 49152...65533)
+        let port = try availablePort()
         let config = BridgeSettings(enabled: true, listen: "127.0.0.1", port: port, devices: [existingDevice])
-        let saved = try JSONEncoder().encode(["bridge": config])
-        try BridgeCrypto.write(saved, to: legacy.appendingPathComponent("settings.json"))
-        let store = BridgeStore(directory: directory, legacy: legacy)
+        let saved = try JSONEncoder().encode(config)
+        try BridgeCrypto.write(saved, to: directory.appendingPathComponent("settings.json"))
+        let store = BridgeStore(directory: directory)
         precondition(store.settings.port == port && store.devices.count == 1 && store.settings.listen == "127.0.0.1")
         var refreshCount = 0
         store.usage = { legacy, query in ["legacy": legacy, "accounts": [["id": "test"]], "query": query] }
@@ -103,17 +122,16 @@ private final class LoopbackTrust: NSObject, URLSessionDelegate {
             precondition(result.string("id") == id && result.string("path") == "/api/" + route)
         }
         store.rename(id, to: "renamed")
-        let reloaded = BridgeStore(directory: directory, legacy: legacy)
+        let reloaded = BridgeStore(directory: directory)
         precondition(reloaded.devices.last?.name == "renamed")
-        store.save(enabled: true, localOnly: true, port: String(port + 1))
+        store.save(enabled: true, localOnly: true, port: String(try availablePort()))
         try await waitForServer()
         try await request("config", token: token)
         store.revoke(id)
         try await request("usage", status: 401, token: token)
         try await request("usage", token: existingToken)
-        let remaining = try Data(contentsOf: oldDir.appendingPathComponent("server-key.pem"))
-        let previous = try Data(contentsOf: legacy.appendingPathComponent("settings.json"))
-        precondition(remaining == original && previous == saved)
+        let remaining = try Data(contentsOf: directory.appendingPathComponent("server-key.pem"))
+        precondition(remaining == original)
         let stored = try String(contentsOf: directory.appendingPathComponent("settings.json"), encoding: .utf8)
         precondition(!stored.contains(existingToken) && !stored.contains(token))
 

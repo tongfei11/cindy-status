@@ -9,6 +9,3 @@ collected under docs/legal/notices/, not in this file.
 
 Cindy Status extracts and adapts quota parsing and Agent Notch code from Cindy.
 Modifications Copyright 2026 Cindy Status contributors.
-
-The macOS build includes Electron and Chromium. Their license texts are
-in Contents/Resources/app/docs/electron/LICENSE and LICENSES.chromium.html.

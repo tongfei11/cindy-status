@@ -26,12 +26,6 @@ struct CodexProject: Codable, Identifiable {
 
 @MainActor final class CodexStore: ObservableObject {
     static let shared = CodexStore()
-    static var legacy: JSONObject {
-        let url = URL.applicationSupportDirectory.appending(path: "Cindy Status/settings.json")
-        guard let data = try? Data(contentsOf: url),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? JSONObject else { return [:] }
-        return obj["bridge"] as? JSONObject ?? [:]
-    }
     let rpc = CodexRPC()
     @Published private(set) var projects: [CodexProject] = []
     @Published private(set) var warning = ""
@@ -45,17 +39,10 @@ struct CodexProject: Codable, Identifiable {
 
     init(directory: URL = URL.applicationSupportDirectory.appending(path: "Cindy Status Swift/bridge")) {
         self.directory = directory
-        let legacy = Self.legacy
-        rpc.executable = legacy.string("codexPath")
         let defaults = UserDefaults.standard
         if let data = defaults.data(forKey: "codex.projects"),
            let saved = try? JSONDecoder().decode([CodexProject].self, from: data) {
             manual = saved
-        } else {
-            manual = (legacy["projects"] as? [JSONObject] ?? []).compactMap { row in
-                guard !row.string("id").isEmpty, row.string("path").hasPrefix("/") else { return nil }
-                return CodexProject(id: row.string("id"), name: row.string("name"), roots: [row.string("path")], manual: true)
-            }
         }
         loadOwners()
         rpc.onEvent = { [weak self] message in self?.receive(message) }
@@ -112,13 +99,7 @@ struct CodexProject: Codable, Identifiable {
     private func resolve(_ id: String) async throws -> CodexProject {
         if id == "standalone" {
             try FileManager.default.createDirectory(at: standalone, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            var roots = [standalone.path]
-            let oldRoot = URL.applicationSupportDirectory.appending(path: "Cindy Status/bridge/standalone")
-            if directory == URL.applicationSupportDirectory.appending(path: "Cindy Status Swift/bridge"),
-               CodexProject.exists(oldRoot.path) {
-                roots.append(oldRoot.path)
-            }
-            return CodexProject(id: id, name: "无项目会话", roots: roots, manual: true)
+            return CodexProject(id: id, name: "无项目会话", roots: [standalone.path], manual: true)
         }
         await reload()
         guard let project = (projects + manual).first(where: { $0.id == id && CodexProject.exists($0.path) }) else {
@@ -135,7 +116,7 @@ struct CodexProject: Codable, Identifiable {
             rows = try await rpc.pages("thread/list", filters)
             filters.removeValue(forKey: "projectId")
         }
-        filters["cwd"] = project.manual && project.roots.count == 1 ? project.path as Any : project.roots as Any
+        filters["cwd"] = project.manual ? project.path as Any : project.roots as Any
         rows += try await rpc.pages("thread/list", filters)
         var seen = Set<String>()
         return rows.filter { project.owns($0) && !$0.string("id").isEmpty && seen.insert($0.string("id")).inserted }

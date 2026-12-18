@@ -28,8 +28,7 @@ struct DirectAccountsView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.name).lineLimit(1)
-                                Text(item.provider.name + (item.requiresReentry ? " · 请重新输入旧版密钥" : ""))
-                                    .font(.caption).foregroundStyle(item.requiresReentry ? Color.orange : Color.secondary)
+                                Text(item.provider.name).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Toggle("启用", isOn: Binding(get: { item.enabled }, set: { store.setEnabled(item, enabled: $0) }))
@@ -122,8 +121,7 @@ private struct DirectEditor: View {
                 if !item.provider.cliOnly {
                     SecureField("访问令牌 / API Key", text: $secret, prompt: Text(item.hasSecret ? "留空保留已有密钥" : "通过 macOS 钥匙串保存"))
                         .disabled(clear)
-                    if item.requiresReentry { Text("旧版密钥未导入，请重新填写。").foregroundStyle(.orange) }
-                    if item.provider.local && (item.hasSecret || item.requiresReentry) {
+                    if item.provider.local && item.hasSecret {
                         Toggle("移除手填密钥，改用本机登录", isOn: $clear)
                     }
                     if item.provider == .codex { TextField("ChatGPT 账号 ID", text: $item.accountID, prompt: Text("使用手填令牌时可选")) }

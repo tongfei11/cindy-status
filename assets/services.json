@@ -1,0 +1,78 @@
+{
+  "claude": {
+    "name": "Claude Code",
+    "dashboard": "https://claude.ai/settings/usage"
+  },
+  "codex": {
+    "name": "Codex",
+    "dashboard": "https://chatgpt.com/codex/settings/usage"
+  },
+  "antigravity": {
+    "name": "Antigravity",
+    "dashboard": "https://antigravity.google/"
+  },
+  "cursor": {
+    "name": "Cursor",
+    "dashboard": "https://cursor.com/dashboard?tab=usage"
+  },
+  "xai": {
+    "name": "SuperGrok",
+    "dashboard": "https://grok.com/"
+  },
+  "kimi": {
+    "name": "Kimi Code",
+    "dashboard": "https://www.kimi.com/code/console"
+  },
+  "opencode-go": {
+    "name": "OpenCode Go",
+    "dashboard": "https://opencode.ai/"
+  },
+  "zhipu": {
+    "name": "智谱 Coding Plan",
+    "dashboard": "https://bigmodel.cn/"
+  },
+  "zai": {
+    "name": "Z.ai Coding Plan",
+    "dashboard": "https://z.ai/"
+  },
+  "deepseek": {
+    "name": "DeepSeek",
+    "dashboard": "https://platform.deepseek.com/usage"
+  },
+  "kiro": {
+    "name": "Kiro",
+    "dashboard": "https://kiro.dev/"
+  },
+  "qoder": {
+    "name": "Qoder",
+    "dashboard": "https://qoder.com/"
+  },
+  "qoder-cn": {
+    "name": "Qoder CN",
+    "dashboard": "https://qoder.com/"
+  },
+  "loomy": {
+    "name": "讯飞 Loomy",
+    "dashboard": "https://loomy.xf-yun.com/"
+  },
+  "qwenwork": {
+    "name": "QwenWork",
+    "dashboard": "https://chat.qwen.ai/"
+  },
+  "doubao": {
+    "name": "豆包工作",
+    "dashboard": "https://www.doubao.com/"
+  },
+  "muse-web": {
+    "name": "Muse Web",
+    "dashboard": "https://muse.ai/"
+  },
+  "ai-studio": {
+    "name": "Google AI Studio",
+    "dashboard": "https://aistudio.google.com/"
+  },
+  "agy-cli": {
+    "name": "Antigravity",
+    "dashboard": "https://antigravity.google/"
+  }
+}

@@ -36,19 +36,10 @@ enum BridgeCrypto {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
-    static func identity(directory: URL, legacy: URL?) throws -> (sec_identity_t, String) {
+    static func identity(directory: URL) throws -> (sec_identity_t, String) {
         let cert = directory.appendingPathComponent("server.pem")
         let key = directory.appendingPathComponent("server-key.pem")
         let files = FileManager.default
-        if !files.fileExists(atPath: key.path), !files.fileExists(atPath: cert.path), let legacy {
-            let source = legacy.appendingPathComponent("bridge")
-            let oldKey = source.appendingPathComponent("server-key.pem")
-            let oldCert = source.appendingPathComponent("server.pem")
-            if files.fileExists(atPath: oldKey.path), files.fileExists(atPath: oldCert.path) {
-                try write(Data(contentsOf: oldKey), to: key)
-                try write(Data(contentsOf: oldCert), to: cert)
-            }
-        }
         if !files.fileExists(atPath: key.path) {
             guard !files.fileExists(atPath: cert.path) else { throw BridgeError.badIdentity }
             let pem = P256.Signing.PrivateKey().pemRepresentation

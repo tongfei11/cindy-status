@@ -47,7 +47,6 @@ struct DirectFailure: LocalizedError {
     init(_ message: String, retry: TimeInterval? = nil) { self.message = message; self.retry = retry }
     static let invalid = DirectFailure("服务未返回可识别的额度，请检查登录状态或服务版本")
     static let login = DirectFailure("登录不可用，请重新登录或更新凭证")
-    static let missing = DirectFailure("旧版手填密钥需要重新输入，请编辑账号并保存")
     static let storage = DirectFailure("无法访问系统钥匙串，请检查访问权限")
 }
 
@@ -62,7 +61,6 @@ struct DirectQuota {
     var note = ""
     var readAt = Date()
 
-    // Project the same subscription windows as the Cindy-derived parsers in src/vendor.
     static func parse(_ provider: DirectProvider, _ payload: JSONObject) throws -> DirectQuota {
         var result = DirectQuota()
         func add(_ label: String, _ used: Double?, _ reset: Date?) {

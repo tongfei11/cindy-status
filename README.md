@@ -63,26 +63,29 @@ Swift 版将偏好设置保存在 macOS 用户偏好中，桥接数据位于 `~/
 
 设备桥接默认关闭。设备丢失或停用时，请在「设备桥接」中撤销配对。如果设备曾同步语音配置，还应在百炼控制台停用已下发的密钥。
 
-## 从 Electron 版升级
+## 数据兼容性
 
-首次启动 Swift 版时，应用会读取旧版的账号、额度来源、显示偏好和设备配对信息。旧版配置保留在 `~/Library/Application Support/Cindy Status/`。请先退出旧版，避免两个版本同时显示灵动岛或占用同一个桥接端口。
-
-本机已登录的账号可继续使用。旧版手动输入的密钥不会自动导入，请在「管理账号」中重新填写。如使用百炼语音识别，请在「语音 ASR」中重新保存 API Key，并向需要使用的设备逐一同步。
+当前源码不再导入 0.1.x 的配置。首次使用时请重新添加直连账号或开启 Magpie 模式，按需启用设备桥接、重新配对和同步语音设置。应用不会删除旧版数据。
 
 ## 从源码构建
 
-在 macOS 上安装 Node.js 22.12 或更高版本、npm 和 Xcode Command Line Tools，然后运行：
+在 macOS 上安装 Xcode 或 Xcode Command Line Tools，使用系统提供的 Swift 工具链和 Make 构建。
 
 ```sh
 git clone https://github.com/tongfei11/cindy-status.git
 cd cindy-status
-npm ci
-npm start
+make run
 ```
 
-运行 `npm run build:swift` 可单独构建 `dist/Cindy Status Swift.app`。Node.js 用于构建脚本和图标生成，运行应用无需安装 Node.js 或 Electron。使用 `npm run test:swift` 检查原生模块。构建架构取决于本机环境。
+| 命令 | 用途 |
+| --- | --- |
+| `make build` | 构建并签名 `dist/Cindy Status Swift.app`，默认使用本机架构 |
+| `make run` | 构建并启动应用 |
+| `make test` | 运行额度、账号、桥接、Codex 和语音配置测试 |
+| `make smoke` | 检查应用启动、控制台页面及资源加载。已启用 Magpie 时需要本机网关在线 |
+| `make clean` | 删除本地编译缓存和上述应用，不删除 DMG 或用户设置 |
 
-旧版 Electron 实现可通过 `npm run start:electron` 运行，使用 `npm run typecheck` 和 `npm test` 检查。
+版本号、编译号和最低系统版本见 [Info.plist](native/Info.plist)。
 
 ## 上游项目与协作项目
 

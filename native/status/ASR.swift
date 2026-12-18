@@ -67,7 +67,6 @@ private enum ASRKeychain {
     @Published private(set) var config = ASRConfig()
     @Published private(set) var synced: [String: String] = [:]
     private let defaults = UserDefaults.standard
-    private(set) var needsMigration = false
     var configured: Bool { !config.masked.isEmpty }
 
     private init() {
@@ -75,10 +74,6 @@ private enum ASRKeychain {
         if let data = defaults.data(forKey: "asr.settings"),
            let saved = try? JSONDecoder().decode(ASRConfig.self, from: data) {
             config = saved
-        } else if let old = CodexStore.legacy["asr"] as? JSONObject {
-            needsMigration = true
-            let previous = ASRConfig(region: old.string("region"), workspace: old.string("workspace"), model: old.string("model"))
-            if (try? previous.endpoint()) != nil { config = previous }
         }
     }
 
@@ -99,7 +94,6 @@ private enum ASRKeychain {
             next.masked = config.masked
         }
         defaults.set(try JSONEncoder().encode(next), forKey: "asr.settings")
-        needsMigration = false
         config = next
     }
 
@@ -137,10 +131,6 @@ struct ASRView: View {
     var body: some View {
         Form {
             Section("百炼语音识别") {
-                if store.needsMigration {
-                    Text("已读取旧版语音设置。请重新输入百炼 API Key，保存后向原有设备重新同步。")
-                        .foregroundStyle(.orange)
-                }
                 Picker("地域", selection: $draft.region) {
                     Text("北京").tag("beijing")
                     Text("新加坡").tag("singapore")

@@ -52,25 +52,18 @@ struct DirectNativeTests {
         precondition(cursor.httpMethod == "POST" && cursor.url?.host == "api2.cursor.sh")
         let suite = "test.direct." + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
-        let temp = FileManager.default.temporaryDirectory.appending(path: suite)
-        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: temp) }
-        let legacy: JSONObject = ["accounts": [
-            ["id": "a", "name": "A", "provider": "codex", "encryptedSecret": "opaque-value", "islandHidden": true],
-            ["id": "b", "name": "B", "provider": "kimi", "enabled": false],
-            ["id": "c", "name": "C", "provider": "kimi", "virtual": true]
-        ] as [JSONObject]]
-        try JSONSerialization.data(withJSONObject: legacy).write(to: temp)
-        let store = DirectStore(defaults: defaults, legacyURL: temp)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DirectStore(defaults: defaults)
+        precondition(store.accounts.isEmpty)
+        try store.save(DirectItem(id: "a", provider: .codex, name: "A", enabled: false))
+        try store.save(DirectItem(id: "b", provider: .claude, name: "B", enabled: false))
         await store.refresh()
-        precondition(DirectStore.legacyHiddenIds(root: legacy) == ["direct:a"])
         precondition(store.accounts.map(\.id) == ["a","b"])
         precondition(store.accounts.map(\.key) == ["direct:a","direct:b"])
-        precondition(store.accounts.map(\.status) == ["error","paused"])
-        let saved = defaults.data(forKey: "directAccounts.v1")!
-        precondition(!String(decoding: saved, as: UTF8.self).contains("opaque-value"))
+        precondition(store.accounts.map(\.status) == ["paused","paused"])
         try store.remove(store.items[0])
-        let restored = DirectStore(defaults: defaults, legacyURL: temp)
+        let restored = DirectStore(defaults: defaults)
         precondition(restored.accounts.map(\.id) == ["b"])
-        print("All 11 direct providers and account migration checks passed")
+        print("All 11 direct providers and account persistence checks passed")
     }
 }

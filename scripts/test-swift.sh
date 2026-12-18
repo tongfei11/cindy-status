@@ -1,11 +1,11 @@
 #!/bin/bash
 set -euo pipefail
-mkdir -p dist/swift
+mkdir -p .build
 suite() {
   local name="$1"
   shift
-  swiftc native/status/Magpie.swift "$@" "tests/${name}Native.swift" -o "dist/swift/test-${name}"
-  "dist/swift/test-${name}"
+  xcrun swiftc native/status/Magpie.swift "$@" "tests/${name}Native.swift" -o ".build/test-${name}"
+  ".build/test-${name}"
 }
 suite Magpie native/status/{Usage,Preferences}.swift
 suite Direct native/status/Direct*.swift

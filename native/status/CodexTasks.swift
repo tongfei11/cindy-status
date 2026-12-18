@@ -35,14 +35,6 @@ final class CodexJob {
     func loadOwners() {
         if let data = try? Data(contentsOf: ledger), let rows = try? JSONDecoder().decode([CodexOwner].self, from: data) {
             owners = Array(rows.suffix(200))
-        } else if !FileManager.default.fileExists(atPath: ledger.path),
-                  directory == URL.applicationSupportDirectory.appending(path: "Cindy Status Swift/bridge"),
-                  let data = try? Data(contentsOf: URL.applicationSupportDirectory.appending(path: "Cindy Status/bridge/tasks.json")),
-                  let legacy = try? JSONSerialization.jsonObject(with: data) as? [String: JSONObject] {
-            owners = legacy.suffix(200).compactMap { id, record in
-                guard !record.string("deviceId").isEmpty, UUID(uuidString: id) != nil else { return nil }
-                return CodexOwner(id: id, device: record.string("deviceId"), thread: record["threadId"] as? String)
-            }
         }
     }
 

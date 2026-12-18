@@ -48,31 +48,13 @@ final class BridgeStore: ObservableObject {
     private var expiry: Task<Void, Never>?
     private var persisted = Date.distantPast
     private let directory: URL
-    private let legacy: URL?
     private var configURL: URL { directory.appendingPathComponent("settings.json") }
 
-    init(directory: URL = URL.applicationSupportDirectory.appending(path: "Cindy Status Swift/bridge"),
-         legacy: URL? = URL.applicationSupportDirectory.appending(path: "Cindy Status")) {
+    init(directory: URL = URL.applicationSupportDirectory.appending(path: "Cindy Status Swift/bridge")) {
         self.directory = directory
-        self.legacy = legacy
         do {
             if FileManager.default.fileExists(atPath: configURL.path) {
                 settings = try JSONDecoder().decode(BridgeSettings.self, from: Data(contentsOf: configURL))
-            } else if let url = legacy?.appendingPathComponent("settings.json"),
-                      FileManager.default.fileExists(atPath: url.path) {
-                let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? JSONObject
-                if let old = root?["bridge"] as? JSONObject {
-                    settings.enabled = old["enabled"] as? Bool ?? false
-                    settings.listen = old.string("listen") == "127.0.0.1" ? "127.0.0.1" : "0.0.0.0"
-                    if let port = old["port"] as? UInt16, port >= 1024 { settings.port = port }
-                    for item in old["devices"] as? [JSONObject] ?? [] {
-                        let json = try JSONSerialization.data(withJSONObject: item)
-                        guard let device = try? JSONDecoder().decode(BridgeDevice.self, from: json),
-                              !device.id.isEmpty, device.tokenHash.count == 64,
-                              device.tokenHash.allSatisfy(\.isHexDigit) else { continue }
-                        settings.devices.append(device)
-                    }
-                }
             }
             guard settings.port >= 1024, ["127.0.0.1", "0.0.0.0"].contains(settings.listen) else {
                 throw BridgeError.malformed
@@ -93,7 +75,7 @@ final class BridgeStore: ObservableObject {
         refreshAddresses()
         guard settings.enabled, server == nil else { return }
         do {
-            let (identity, code) = try BridgeCrypto.identity(directory: directory, legacy: legacy)
+            let (identity, code) = try BridgeCrypto.identity(directory: directory)
             verification = code
             let listener = try BridgeServer(port: settings.port, loopback: settings.listen == "127.0.0.1", identity: identity)
             listener.onState = { [weak self] ready, error in
